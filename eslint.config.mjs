@@ -1,0 +1,57 @@
+import { defineConfig, globalIgnores } from "eslint/config";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
+
+const ENV_MSG = "Use the validated env from apps/web/src/lib/env.ts.";
+
+export default defineConfig([
+  globalIgnores([
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/coverage/**",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    "**/next-env.d.ts",
+    "fixtures/**",
+    "workers/**",
+  ]),
+  ...nextVitals,
+  ...nextTs,
+  {
+    settings: { next: { rootDir: "apps/web/" } },
+    rules: {
+      "no-eval": "error",
+      "no-implied-eval": "error",
+      "no-new-func": "error",
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/consistent-type-imports": "error",
+      // Read env only via apps/web/src/lib/env.ts (validated with zod). Covers the
+      // direct, aliased, globalThis and computed-access forms (SEC-scaffold-2).
+      "no-restricted-properties": [
+        "error",
+        { object: "process", property: "env", message: ENV_MSG },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "process", message: ENV_MSG },
+            { name: "node:process", message: ENV_MSG },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        { selector: "MemberExpression[object.name='globalThis'][property.name='process']", message: ENV_MSG },
+        { selector: "MemberExpression[object.name='process'][computed=true]", message: ENV_MSG },
+        { selector: "VariableDeclarator[init.name='process'] > ObjectPattern", message: ENV_MSG },
+      ],
+    },
+  },
+  {
+    // Config files and the env module itself are allowed to read process.env.
+    // Explicit list, not a glob, so new "*.config.ts" files cannot opt out (SEC-scaffold-2).
+    files: ["apps/web/next.config.ts", "apps/web/playwright.config.ts", "apps/web/src/lib/env.ts"],
+    rules: { "no-restricted-properties": "off" },
+  },
+]);

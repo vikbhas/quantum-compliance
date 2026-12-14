@@ -1,0 +1,37 @@
+# dependencies
+node_modules/
+
+# env files: never commit secrets (.env.example is the only exception)
+.env*
+!.env.example
+
+# build / test output
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+blob-report/
+workers/tls/bin/
+workers/tls/coverage.out
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Claude Code local settings (may contain personal paths)
+.claude/settings.local.json
+
+# NOTE: .reviews/ is intentionally tracked: review findings and verdicts are audit evidence.
+
+# Private keys and certificates (e.g. the future GitHub App private key). Never commit.
+*.pem
+*.key
+*.p12
+*.pfx
+*.private-key.*
