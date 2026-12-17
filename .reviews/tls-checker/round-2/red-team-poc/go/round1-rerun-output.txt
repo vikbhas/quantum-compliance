@@ -1,0 +1,34 @@
+=== RUN   TestRedTeam_DNSAnswersToInternalTargetsNeverDialed
+--- PASS: TestRedTeam_DNSAnswersToInternalTargetsNeverDialed (0.01s)
+=== RUN   TestRedTeam_DNSRebindingTTL0
+--- PASS: TestRedTeam_DNSRebindingTTL0 (0.00s)
+=== RUN   TestRedTeam_HostEncodingsNeverQueried
+--- PASS: TestRedTeam_HostEncodingsNeverQueried (0.00s)
+=== RUN   TestRedTeam_HexDottedNameIsNotAnIPLiteralInGo
+--- PASS: TestRedTeam_HexDottedNameIsNotAnIPLiteralInGo (0.00s)
+=== RUN   TestRedTeam_DialControlRefusesInternalEvenWhenHandedDirectly
+--- PASS: TestRedTeam_DialControlRefusesInternalEvenWhenHandedDirectly (0.00s)
+=== RUN   TestRedTeam_EmbeddedIPv4FormsDenied
+--- PASS: TestRedTeam_EmbeddedIPv4FormsDenied (0.00s)
+=== RUN   TestRedTeam_ResolverConsultsHostsFile
+--- PASS: TestRedTeam_ResolverConsultsHostsFile (0.00s)
+PASS
+ok  	quantumready/workers/tls/internal/netguard	1.295s
+=== RUN   TestRedTeam_WorkerRequiresToken
+    server_redteam_test.go:34: server: trust anchors are required: trust: no usable trust anchors
+--- FAIL: TestRedTeam_WorkerRequiresToken (0.00s)
+=== RUN   TestRedTeam_WorkerSlotsQueueWithoutDeadline
+    server_redteam_test.go:131: INFO: 9th request held for 1.503s until the caller gave up (no server-side 503)
+--- PASS: TestRedTeam_WorkerSlotsQueueWithoutDeadline (1.71s)
+FAIL
+FAIL	quantumready/workers/tls/internal/server	2.183s
+=== RUN   TestRedTeam_TrickleServerBoundedByHandshakeDeadline
+    checker_redteam_test.go:34: want timeout, got {Observation:<nil> Error:internal}
+    checker_redteam_test.go:36: trickle target released after 0s, result "internal"
+--- FAIL: TestRedTeam_TrickleServerBoundedByHandshakeDeadline (0.00s)
+=== RUN   TestRedTeam_ManyIntermediatesUnderCapStayCheap
+    checker_redteam_test.go:53: chain of 635 certs: 17ms, error=""
+--- PASS: TestRedTeam_ManyIntermediatesUnderCapStayCheap (0.02s)
+FAIL
+FAIL	quantumready/workers/tls/internal/checker	0.719s
+FAIL

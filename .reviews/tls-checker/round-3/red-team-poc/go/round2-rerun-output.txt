@@ -1,0 +1,60 @@
+=== RUN   TestRedTeam_DNSAnswersToInternalTargetsNeverDialed
+--- PASS: TestRedTeam_DNSAnswersToInternalTargetsNeverDialed (0.01s)
+=== RUN   TestRedTeam_DNSRebindingTTL0
+--- PASS: TestRedTeam_DNSRebindingTTL0 (0.00s)
+=== RUN   TestRedTeam_HostEncodingsNeverQueried
+--- PASS: TestRedTeam_HostEncodingsNeverQueried (0.00s)
+=== RUN   TestRedTeam_HexDottedNameIsNotAnIPLiteralInGo
+--- PASS: TestRedTeam_HexDottedNameIsNotAnIPLiteralInGo (0.00s)
+=== RUN   TestRedTeam_DialControlRefusesInternalEvenWhenHandedDirectly
+--- PASS: TestRedTeam_DialControlRefusesInternalEvenWhenHandedDirectly (0.00s)
+=== RUN   TestRedTeam_EmbeddedIPv4FormsDenied
+--- PASS: TestRedTeam_EmbeddedIPv4FormsDenied (0.00s)
+=== RUN   TestRedTeam_ResolverConsultsHostsFile
+--- PASS: TestRedTeam_ResolverConsultsHostsFile (0.00s)
+=== RUN   TestRT2_IPv6FormsThroughRealResolver
+--- PASS: TestRT2_IPv6FormsThroughRealResolver (0.01s)
+=== RUN   TestRT2_RebindingVariants
+--- PASS: TestRT2_RebindingVariants (0.00s)
+PASS
+ok  	quantumready/workers/tls/internal/netguard	1.375s
+=== RUN   TestRT2_ProductionWorkerSSRFEndToEnd
+--- PASS: TestRT2_ProductionWorkerSSRFEndToEnd (0.05s)
+=== RUN   TestRT2_WorkerRequiresToken
+--- PASS: TestRT2_WorkerRequiresToken (0.02s)
+PASS
+ok  	quantumready/workers/tls/internal/server	1.630s
+=== RUN   TestRT2_TrickleServerBoundedByHandshakeDeadline
+    checker_rt2_test.go:44: trickle target released after 5.004s, result "timeout"
+--- PASS: TestRT2_TrickleServerBoundedByHandshakeDeadline (5.43s)
+=== RUN   TestRT2_ChainBombAgainstBundledRoots
+    checker_rt2_test.go:71: chain of 635 certs vs 116 bundled roots: 14ms, error=""
+--- PASS: TestRT2_ChainBombAgainstBundledRoots (0.05s)
+=== RUN   TestRT2_NoCertificateDrivenFetchWithProductionAnchors
+    checker_rt2_test.go:100: operator bundle /etc/ssl/cert.pem refused by strict parser: trust: no usable trust anchors: certificate 10: x509: negative serial number
+    checker_rt2_test.go:148: anchors=embedded (116 roots) intermediateSent=false chainValid=false
+    checker_rt2_test.go:148: anchors=embedded (116 roots) intermediateSent=true chainValid=false
+--- PASS: TestRT2_NoCertificateDrivenFetchWithProductionAnchors (0.24s)
+=== RUN   TestRT2_ClientCertRequestLaundersAnFGrade
+    checker_rt2_test.go:175: control (no client auth): observed TLS 1.0 TLS_RSA_WITH_3DES_EDE_CBC_SHA sig=SHA1-RSA key=1024 -> graded
+    checker_rt2_test.go:183: same server + RequireAnyClientCert -> {Observation:<nil> Error:client_cert_required}
+    checker_rt2_test.go:185: ATTACK WORKED: an F-grade legacy server became ungraded "client_cert_required" by requesting a client certificate
+--- FAIL: TestRT2_ClientCertRequestLaundersAnFGrade (0.14s)
+=== RUN   TestRT2_ResetAfterHelloIsUngraded
+    checker_rt2_test.go:201: RST after ClientHello -> "closed_after_hello" (ungraded)
+--- PASS: TestRT2_ResetAfterHelloIsUngraded (0.00s)
+=== RUN   TestRT2_NonParameterAlertsMislabelledNoCommonParams
+    checker_rt2_test.go:230: server alert internal_error(80)       -> "handshake_aborted"
+    checker_rt2_test.go:230: server alert unrecognized_name(112)   -> "handshake_aborted"
+    checker_rt2_test.go:230: server alert access_denied(49)        -> "handshake_aborted"
+    checker_rt2_test.go:230: server alert decode_error(50)         -> "handshake_aborted"
+    checker_rt2_test.go:230: server alert illegal_parameter(47)    -> "handshake_aborted"
+    checker_rt2_test.go:230: server alert record_overflow(22)      -> "handshake_aborted"
+    checker_rt2_test.go:230: server alert user_canceled(90)        -> "handshake_aborted"
+--- PASS: TestRT2_NonParameterAlertsMislabelledNoCommonParams (0.01s)
+=== RUN   TestRT2_WidenedSuitesStayCheap
+    checker_rt2_test.go:274: TLS 1.0 RSA-4096 key transport + 3DES: avg 9.618495ms per check (client + loopback server)
+--- PASS: TestRT2_WidenedSuitesStayCheap (0.41s)
+FAIL
+FAIL	quantumready/workers/tls/internal/checker	7.162s
+FAIL

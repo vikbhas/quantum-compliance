@@ -1,0 +1,19 @@
+{
+  "observation": {
+    "tlsVersion": "1.2",
+    "cipherSuite": "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA",
+    "kexGroup": "X25519",
+    "kexGroupId": 29,
+    "x25519mlkem768": false,
+    "cert": {
+      "publicKeyAlgorithm": "RSA",
+      "keySizeBits": 2048,
+      "signatureAlgorithm": "SHA256-RSA",
+      "notBefore": "NORMALISED",
+      "notAfter": "NORMALISED",
+      "chainValid": true,
+      "hostnameMatch": true
+    },
+    "resolvedFamily": "ipv4"
+  }
+}

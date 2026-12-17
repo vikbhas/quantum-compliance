@@ -1,0 +1,20 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (../../.reviews/tls-checker/round-3/red-team-poc/web/vitest.config.mts:4:26). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 ~/Desktop/QuantumReady/.reviews/tls-checker/round-3/red-team-poc/web
+
+ ✓ redteam-r3.test.ts > RT3-W1 XFF port stripping: split one client into many buckets > one IPv4 client with varying source ports and forms stays one bucket (hops=1) 16ms
+ ✓ redteam-r3.test.ts > RT3-W1 XFF port stripping: split one client into many buckets > one IPv6 /64 with ports, brackets and case stays one bucket 1ms
+ ✓ redteam-r3.test.ts > RT3-W1 XFF port stripping: split one client into many buckets > client-prepended entries (with or without ports) never select the identity, hops=1 and hops=2 4ms
+ ✓ redteam-r3.test.ts > RT3-W2 XFF port stripping: merge many clients into one bucket > distinct clients never collapse onto one identity via port or bracket forms 1ms
+ ✓ redteam-r3.test.ts > RT3-W2 XFF port stripping: merge many clients into one bucket > zoned or malformed bracket forms are unidentified, not a shared identity with a real client 0ms
+ ✓ redteam-r3.test.ts > RT3-W2 XFF port stripping: merge many clients into one bucket > clientIdentity of [::]:443 does not throw (no 500 on a proxy-written unspecified address) 1ms
+ ✓ redteam-r3.test.ts > RT3-W3 UI copy: no markup or attacker-influenced text in new strings > every error code has plain-text copy without markup or URLs 1ms
+ ✓ redteam-r3.test.ts > RT3-W3 UI copy: no markup or attacker-influenced text in new strings > result component has no raw-HTML sink 0ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  15:02:26
+   Duration  179ms (import 54%, tests 27%, transform 16%, worker 3%)
+

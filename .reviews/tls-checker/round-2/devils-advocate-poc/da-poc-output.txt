@@ -1,0 +1,18 @@
+=== RUN   TestDA2_UnparsableButValidLeafIsNotNotTLS
+=== RUN   TestDA2_UnparsableButValidLeafIsNotNotTLS/brainpoolP256r1-tls12
+    checker_da2_test.go:26: brainpoolP256r1-tls12 -> dials=1 observation=<nil> error="no_common_params"
+=== RUN   TestDA2_UnparsableButValidLeafIsNotNotTLS/brainpoolP256r1-tls13
+    checker_da2_test.go:26: brainpoolP256r1-tls13 -> dials=1 observation=<nil> error="no_common_params"
+=== RUN   TestDA2_UnparsableButValidLeafIsNotNotTLS/rsa-negative-serial
+    checker_da2_test.go:26: rsa-negative-serial -> dials=1 observation=<nil> error="not_tls"
+    checker_da2_test.go:28: rsa-negative-serial: a real TLS server was classified not_tls (graded F, 'did not complete a TLS handshake')
+=== RUN   TestDA2_UnparsableButValidLeafIsNotNotTLS/tls12-sha1-only-sigalgs
+    checker_da2_test.go:26: tls12-sha1-only-sigalgs -> dials=1 observation=<nil> error="no_common_params"
+--- FAIL: TestDA2_UnparsableButValidLeafIsNotNotTLS (0.01s)
+    --- PASS: TestDA2_UnparsableButValidLeafIsNotNotTLS/brainpoolP256r1-tls12 (0.00s)
+    --- PASS: TestDA2_UnparsableButValidLeafIsNotNotTLS/brainpoolP256r1-tls13 (0.00s)
+    --- FAIL: TestDA2_UnparsableButValidLeafIsNotNotTLS/rsa-negative-serial (0.00s)
+    --- PASS: TestDA2_UnparsableButValidLeafIsNotNotTLS/tls12-sha1-only-sigalgs (0.00s)
+FAIL
+FAIL	quantumready/workers/tls/internal/checker	0.257s
+FAIL

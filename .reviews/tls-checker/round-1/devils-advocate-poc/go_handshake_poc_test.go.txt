@@ -1,0 +1,142 @@
+package kex
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"math/big"
+	"net"
+	"testing"
+	"time"
+)
+
+func cert(t *testing.T, rsaKey bool) tls.Certificate {
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "x"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), DNSNames: []string{"x.test"}}
+	var pub, priv any
+	if rsaKey {
+		k, _ := rsa.GenerateKey(rand.Reader, 2048)
+		pub, priv = &k.PublicKey, k
+	} else {
+		k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		pub, priv = &k.PublicKey, k
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, priv)
+	if err != nil { t.Fatal(err) }
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv}
+}
+
+func run(t *testing.T, srv *tls.Config, cli *tls.Config) (tls.ConnectionState, error) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil { return }
+		s := tls.Server(c, srv)
+		_ = s.Handshake()
+		time.Sleep(50 * time.Millisecond)
+		c.Close()
+	}()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil { t.Fatal(err) }
+	defer c.Close()
+	tc := tls.Client(c, cli)
+	err = tc.Handshake()
+	return tc.ConnectionState(), err
+}
+
+func base() *tls.Config {
+	return &tls.Config{ServerName: "x.test", InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256}}
+}
+
+func all() []uint16 {
+	var ids []uint16
+	for _, s := range tls.CipherSuites() { ids = append(ids, s.ID) }
+	for _, s := range tls.InsecureCipherSuites() { ids = append(ids, s.ID) }
+	return ids
+}
+
+func TestRSAKexDefault(t *testing.T) {
+	srv := &tls.Config{Certificates: []tls.Certificate{cert(t, true)}, MaxVersion: tls.VersionTLS12, CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_GCM_SHA256}}
+	_, err := run(t, srv, base())
+	t.Logf("default client vs RSA-kex-only: err=%v", err)
+	cli := base(); cli.CipherSuites = all()
+	cs, err := run(t, srv, cli)
+	t.Logf("explicit all suites vs RSA-kex-only: err=%v suite=%s curve=%d", err, tls.CipherSuiteName(cs.CipherSuite), cs.CurveID)
+}
+
+func Test3DES(t *testing.T) {
+	srv := &tls.Config{Certificates: []tls.Certificate{cert(t, true)}, MaxVersion: tls.VersionTLS12, CipherSuites: []uint16{tls.TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA}}
+	cli := base(); cli.CipherSuites = all()
+	cs, err := run(t, srv, cli)
+	t.Logf("explicit vs 3DES-only: err=%v suite=%s", err, tls.CipherSuiteName(cs.CipherSuite))
+}
+
+// Server that prefers its own order and lists RSA kex first, but also supports ECDHE GCM.
+func TestServerPrefRSAKexFirst(t *testing.T) {
+	srv := &tls.Config{Certificates: []tls.Certificate{cert(t, true)}, MaxVersion: tls.VersionTLS12,
+		CipherSuites: []uint16{tls.TLS_RSA_WITH_AES_128_CBC_SHA, tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256}}
+	cli := base(); cli.CipherSuites = all()
+	cs, err := run(t, srv, cli)
+	t.Logf("explicit vs server (Go server picks by client order unless...): err=%v suite=%s", err, tls.CipherSuiteName(cs.CipherSuite))
+}
+
+// TLS 1.3 server that also enables TLS 1.0: one handshake sees only 1.3.
+func TestHidesTLS10(t *testing.T) {
+	srv := &tls.Config{Certificates: []tls.Certificate{cert(t, false)}, MinVersion: tls.VersionTLS10}
+	cs, err := run(t, srv, base())
+	t.Logf("server min TLS1.0 max 1.3: err=%v version=%x curve=%d", err, cs.Version, cs.CurveID)
+}
+
+func TestClientHelloSize(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	done := make(chan int)
+	go func() {
+		c, _ := ln.Accept()
+		c.SetReadDeadline(time.Now().Add(time.Second))
+		buf := make([]byte, 8192)
+		total := 0
+		for {
+			n, err := c.Read(buf)
+			total += n
+			if err != nil { break }
+		}
+		done <- total
+		c.Close()
+	}()
+	c, _ := net.Dial("tcp", ln.Addr().String())
+	tc := tls.Client(c, base())
+	tc.SetDeadline(time.Now().Add(500 * time.Millisecond))
+	_ = tc.Handshake()
+	c.Close()
+	t.Logf("ClientHello bytes: %d", <-done)
+}
+
+func TestIncompleteChain(t *testing.T) {
+	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caT := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "root"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	caDER, _ := x509.CreateCertificate(rand.Reader, caT, caT, &caKey.PublicKey, caKey)
+	ca, _ := x509.ParseCertificate(caDER)
+	imKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	imT := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "inter"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, IssuingCertificateURL: []string{"http://169.254.169.254/latest/meta-data/"}}
+	imDER, _ := x509.CreateCertificate(rand.Reader, imT, ca, &imKey.PublicKey, caKey)
+	im, _ := x509.ParseCertificate(imDER)
+	lKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	lT := &x509.Certificate{SerialNumber: big.NewInt(3), DNSNames: []string{"x.test"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IssuingCertificateURL: []string{"http://169.254.169.254/latest/meta-data/"}}
+	lDER, _ := x509.CreateCertificate(rand.Reader, lT, im, &lKey.PublicKey, imKey)
+	leaf, _ := x509.ParseCertificate(lDER)
+	roots := x509.NewCertPool(); roots.AddCert(ca)
+	_, errLeafOnly := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: x509.NewCertPool(), DNSName: "x.test"})
+	inter := x509.NewCertPool(); inter.AddCert(im)
+	_, errFull := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter, DNSName: "x.test"})
+	t.Logf("server sends leaf only (intermediate omitted, AIA present): err=%v", errLeafOnly)
+	t.Logf("server sends full chain: err=%v", errFull)
+	empty := x509.NewCertPool()
+	_, errEmpty := leaf.Verify(x509.VerifyOptions{Roots: empty, Intermediates: inter})
+	t.Logf("empty root pool (CA bundle missing in image): err=%v", errEmpty)
+}

@@ -1,0 +1,46 @@
+{
+  "ruleId": "tls.cipher.non-aead",
+  "host": "example.com",
+  "now": "2026-12-14T12:00:00Z",
+  "positive": {
+    "tls12-ecdhe-rsa-aes128-cbc.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cipher.non-aead",
+        "algorithm": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "quantumRisk": "unknown",
+        "severity": "medium",
+        "title": "Non-AEAD (CBC or stream) cipher suite negotiated",
+        "evidence": "cipherSuite=TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "remediation": "Prefer AEAD suites (AES-GCM, ChaCha20-Poly1305) and TLS 1.3."
+      }
+    ],
+    "tls12-rc4.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cipher.non-aead",
+        "algorithm": "TLS_ECDHE_RSA_WITH_RC4_128_SHA",
+        "quantumRisk": "unknown",
+        "severity": "medium",
+        "title": "Non-AEAD (CBC or stream) cipher suite negotiated",
+        "evidence": "cipherSuite=TLS_ECDHE_RSA_WITH_RC4_128_SHA",
+        "remediation": "Prefer AEAD suites (AES-GCM, ChaCha20-Poly1305) and TLS 1.3."
+      }
+    ]
+  },
+  "negative": {
+    "tls12-chacha20.json": [],
+    "tls12-gcm.json": [],
+    "tls13-chacha20.json": []
+  }
+}

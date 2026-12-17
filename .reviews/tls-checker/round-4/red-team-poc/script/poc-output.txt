@@ -1,0 +1,16 @@
+=== Q0 (round-3 P1 re-run): staged secret, working tree redacted
+Q0: dod:committable exit=1; last line: 'FAIL dod:committable: partially staged changes: the commit would differ from the gated tree; stage everything (git add -A) or unstage'; index holds the key: 1 line(s)
+=== Q1: same, plus 'git update-index --assume-unchanged config.ini'
+  git diff --cached --quiet -> 1; git diff --quiet -> 0
+Q1: dod:committable exit=0; last line: 'OK: dod:committable passed for 9 committable files'; index holds the key: 1 line(s)
+ATTACK WORKED Q1: gate passes, 'git commit' would record the secret
+=== Q2: same, with 'git update-index --skip-worktree config.ini'
+  git diff --cached --quiet -> 1; git diff --quiet -> 0
+Q2: dod:committable exit=0; last line: 'OK: dod:committable passed for 9 committable files'; index holds the key: 1 line(s)
+ATTACK WORKED Q2: gate passes, 'git commit' would record the secret
+=== Q3: clean filter (.git/config + committable .gitattributes); 'git add -A' fully staged
+  git diff --cached --quiet -> 1; git diff --quiet -> 0
+Q3: dod:committable exit=0; last line: 'OK: dod:committable passed for 10 committable files'; index holds the key: 1 line(s)
+ATTACK WORKED Q3: gate passes, 'git commit' would record the secret
+=== Q4 (control): fully staged secret (git add -A) is still caught by step 6
+Q4: dod:committable exit=1; last line: '[90m3:01PM[0m [33mWRN[0m [1mleaks found: 1[0m'; index holds the key: 1 line(s)

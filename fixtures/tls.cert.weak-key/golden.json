@@ -1,0 +1,65 @@
+{
+  "ruleId": "tls.cert.weak-key",
+  "host": "example.com",
+  "now": "2026-12-14T12:00:00Z",
+  "positive": {
+    "ecdsa-224.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.weak-key",
+        "algorithm": "ECDSA",
+        "keySizeBits": 224,
+        "quantumRisk": "vulnerable",
+        "severity": "high",
+        "title": "Certificate key is too small",
+        "evidence": "publicKeyAlgorithm=ECDSA keySizeBits=224",
+        "remediation": "Reissue the certificate with RSA >= 3072 or ECDSA P-256 or larger."
+      }
+    ],
+    "rsa-1024.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.weak-key",
+        "algorithm": "RSA",
+        "keySizeBits": 1024,
+        "quantumRisk": "vulnerable",
+        "severity": "high",
+        "title": "Certificate key is too small",
+        "evidence": "publicKeyAlgorithm=RSA keySizeBits=1024",
+        "remediation": "Reissue the certificate with RSA >= 3072 or ECDSA P-256 or larger."
+      }
+    ],
+    "rsa-below-1024.error.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.weak-key",
+        "algorithm": "RSA",
+        "quantumRisk": "vulnerable",
+        "severity": "high",
+        "title": "Certificate key is too small",
+        "evidence": "publicKeyAlgorithm=RSA keySizeBits<1024",
+        "remediation": "Reissue the certificate with RSA >= 3072 or ECDSA P-256 or larger."
+      }
+    ]
+  },
+  "negative": {
+    "ecdsa-p256.json": [],
+    "ed25519.json": [],
+    "rsa-2048.json": []
+  }
+}

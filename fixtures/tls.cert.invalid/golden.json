@@ -1,0 +1,78 @@
+{
+  "ruleId": "tls.cert.invalid",
+  "host": "example.com",
+  "now": "2026-12-14T12:00:00Z",
+  "positive": {
+    "expired.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.invalid",
+        "algorithm": "X.509",
+        "quantumRisk": "unknown",
+        "severity": "high",
+        "title": "Certificate is not valid for this host",
+        "evidence": "reasons=cert_untrusted,cert_expired",
+        "remediation": "Serve a certificate from a trusted CA that covers this hostname and is within its validity period."
+      }
+    ],
+    "not-yet-valid.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.invalid",
+        "algorithm": "X.509",
+        "quantumRisk": "unknown",
+        "severity": "high",
+        "title": "Certificate is not valid for this host",
+        "evidence": "reasons=cert_untrusted,cert_expired",
+        "remediation": "Serve a certificate from a trusted CA that covers this hostname and is within its validity period."
+      }
+    ],
+    "self-signed.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.invalid",
+        "algorithm": "X.509",
+        "quantumRisk": "unknown",
+        "severity": "high",
+        "title": "Certificate is not valid for this host",
+        "evidence": "reasons=cert_untrusted",
+        "remediation": "Serve a certificate from a trusted CA that covers this hostname and is within its validity period."
+      }
+    ],
+    "wrong-hostname.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.invalid",
+        "algorithm": "X.509",
+        "quantumRisk": "unknown",
+        "severity": "high",
+        "title": "Certificate is not valid for this host",
+        "evidence": "reasons=cert_hostname",
+        "remediation": "Serve a certificate from a trusted CA that covers this hostname and is within its validity period."
+      }
+    ]
+  },
+  "negative": {
+    "valid.json": []
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "ruleId": "tls.cert.weak-signature",
+  "host": "example.com",
+  "now": "2026-12-14T12:00:00Z",
+  "positive": {
+    "ecdsa-sha1.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.weak-signature",
+        "algorithm": "ECDSA-SHA1",
+        "quantumRisk": "vulnerable",
+        "severity": "high",
+        "title": "Certificate uses a broken signature hash (SHA-1 or MD5)",
+        "evidence": "signatureAlgorithm=ECDSA-SHA1",
+        "remediation": "Reissue the certificate with a SHA-256 or stronger signature."
+      }
+    ],
+    "md5-rsa.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.weak-signature",
+        "algorithm": "MD5-RSA",
+        "quantumRisk": "vulnerable",
+        "severity": "high",
+        "title": "Certificate uses a broken signature hash (SHA-1 or MD5)",
+        "evidence": "signatureAlgorithm=MD5-RSA",
+        "remediation": "Reissue the certificate with a SHA-256 or stronger signature."
+      }
+    ],
+    "sha1-rsa.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.weak-signature",
+        "algorithm": "SHA1-RSA",
+        "quantumRisk": "vulnerable",
+        "severity": "high",
+        "title": "Certificate uses a broken signature hash (SHA-1 or MD5)",
+        "evidence": "signatureAlgorithm=SHA1-RSA",
+        "remediation": "Reissue the certificate with a SHA-256 or stronger signature."
+      }
+    ]
+  },
+  "negative": {
+    "rsapss-sha384.json": [],
+    "sha256-rsa.json": []
+  }
+}

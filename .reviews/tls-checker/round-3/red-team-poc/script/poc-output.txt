@@ -1,0 +1,15 @@
+=== P1: secret staged in the index, redacted only in the working tree
+
+OK: dod:committable passed for 9 committable files
+dod:committable exit=0; index (what 'git commit' records) still holds the key: 1 line(s)
+ATTACK WORKED P1: gate passes, commit would contain the secret
+=== P2: committable .gitleaks.toml in the scanned tree disables detection
+control (no .gitleaks.toml): exit=1 leaks found: 1
+with a committable .gitleaks.toml: exit=0; OK: dod:committable passed for 10 committable files
+ATTACK WORKED P2: an untracked .gitleaks.toml turns step 6 into a no-op
+=== P3: filename starting with '-' (fail-closed control)
+exit=64; dirname: illegal option -- R
+=== P4: tracked path a/b whose parent dir is replaced by a symlink (write-through control)
+listed: a
+listed: a/b
+exit=1; cp: /var/folders/fm/vmt9748d4_s6s7b0l731r1tw0000gn/T//qr-dod-committable.iikl3J/a/b and a/b are identical (not copied).

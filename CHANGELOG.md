@@ -4,6 +4,119 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed (tls-checker review round 3 fixes)
+- SEC-tls-checker-27 / TE-tls-checker-r3-1 / RED-tls-checker-17 / DA-tls-checker-14 (MEDIUM): a
+  server whose leaf certificate has an RSA key under 1024 bits was reported as the ungraded
+  `handshake_aborted` ("please try again later"). The checker now records the leaf's RSA size in
+  `VerifyConnection` and returns the new graded code `cert_key_too_small` (rule 2a, after the
+  timeout rule and before `client_cert_required`, keyed on the recorded fact). The grader maps it to
+  F, reason `weak_key`, and one `tls.cert.weak-key` finding (`publicKeyAlgorithm=RSA
+  keySizeBits<1024`, no `keySizeBits`). No GODEBUG, no new primitive, still one handshake. New
+  fixture `fixtures/tls.cert.weak-key/positive/rsa-below-1024.error.json` (the golden harness grades
+  `*.error.json` through the error path), Go golden `rsa-768-leaf.json`, and an OpenSSL RSA-768
+  cross-check (TLS 1.2 and 1.3) in `npm run go:integration`.
+- TE-tls-checker-r3-2 (LOW): only crypto/tls's 262144-byte certificate-message limit counts as the
+  cert-chain bomb (`not_tls`, F). A larger non-certificate message, e.g. a CertificateRequest with a
+  65,530-byte CA list from a working server, is now `handshake_aborted` (no grade). PCR-16 narrowed.
+- DA-tls-checker-15 (LOW): `not_tls` copy now reads "The server on port 443 did not answer with TLS,
+  or sent far more handshake data than a TLS client accepts (over 256 KiB)."
+- RED-tls-checker-18 / SEC-tls-checker-30 / DA-tls-checker-16 (LOW): `dod:committable` refuses a
+  partially staged tree (`git diff --cached --quiet || git diff --quiet`), because `git commit`
+  records the index, not the copied working tree. It still never stages, commits, stashes or uses a
+  worktree.
+
+### Security (tls-checker review round 2 fixes)
+- SEC-tls-checker-15 / DA-tls-checker-10 / SEC-tls-checker-24 (MEDIUM): the embedded Mozilla root
+  bundle `workers/tls/internal/trust/mozilla-roots.pem` (public certificates only) is no longer
+  gitignored, so the committed tree builds. New `npm run dod:committable`
+  (`scripts/dod-committable.sh`, part of `npm run dod`): fails if the bundle is ignored or its
+  SHA-256 differs from `BundledSHA256`, then builds and tests a copy of exactly the committable files
+  (`go build/vet/test -race`, `npm run typecheck`, `npm test`) and runs `gitleaks dir` on it. It
+  never commits, stages, stashes or creates a worktree.
+- SEC-tls-checker-17 / RED-tls-checker-12 / TE-tls-checker-r2-11: `X-Forwarded-For` entries of the
+  form `a.b.c.d:port` and `[v6]:port` (port 1-65535) identify their IP, so proxies that append a
+  port no longer make every visitor "unidentified". A bare IPv6 address is never port-stripped.
+
+### Changed (tls-checker review round 2 fixes)
+- DA-tls-checker-9 / TE-tls-checker-r2-1/r2-2/r2-3 / RED-tls-checker-11 (MEDIUM): a failed handshake
+  is graded F only for observed facts. `not_tls` now means the first bytes were not a TLS record
+  header (or the read cap / crypto/tls handshake-size cap was hit); `no_common_params` only for
+  handshake_failure/protocol_version/insufficient_security alerts before the certificate, or a
+  server that selects SSL 3.0. New **ungraded** code `handshake_aborted` for every other failure
+  (other alerts, alerts after the certificate, mid-handshake drops, certificates a standard client
+  cannot parse such as a negative serial). The alert description is read from the peer's
+  `net.OpError`. Still one handshake. New Go goldens for each case.
+- Copy: `not_tls` reads "did not answer with TLS"; `client_cert_required` no longer claims nothing
+  was observed (RED-tls-checker-13); the scope note is shown only for an observed connection
+  (TE-tls-checker-r2-9).
+- Docs (SEC-tls-checker-20, -26, RED-tls-checker-10, DA-tls-checker-11): ADR 0002 and README state
+  that web-app logs carry the pseudonymous `client` key (personal data; protect
+  `RATE_LIMIT_HMAC_KEY`; 14-day sink retention), that `QR_ALLOW_NO_PROXY=1` lets one client exhaust
+  the shared ceiling for everyone, and that the root bundle has no distrust-after constraints (D-17).
+
+### Security (tls-checker review round 1 fixes)
+- DA-tls-checker-1/2 (HIGH): certificates are verified only against an explicit, pinned root
+  bundle (Mozilla store, embedded, SHA-256 pinned; new `internal/trust` package). Never nil or
+  system roots, which on macOS/Windows fetch attacker AIA URLs outside the SSRF guard. The worker,
+  CLI and `checker.Check` refuse to run without usable anchors. Optional `TLS_WORKER_CA_BUNDLE` /
+  `-ca-bundle` override. Regression test with a loopback AIA/OCSP/CRL listener (0 requests).
+- SEC-tls-checker-1 / RED-tls-checker-1: production requires `TRUSTED_PROXY_HOPS` >= 1 (or
+  `QR_ALLOW_NO_PROXY=1`); clients without a derivable IP share a separate 120/min, 5000/day ceiling
+  instead of one per-client bucket; rate-limited `tls_check_client_ip_missing` warning.
+- SEC-tls-checker-2: client identity normalised before the HMAC (IPv6 /64, mapped IPv4 unmapped).
+- DA-tls-checker-6: the per-host cap counts jobs (dedupe winners), not requests; an over-cap winner
+  releases its claim.
+- SEC-tls-checker-4: IPv6 must be inside `2000::/3`; `3fff::/20` denied.
+- SEC-tls-checker-5: production refuses `http://` worker and `redis://` URLs to non-loopback hosts.
+- SEC-tls-checker-6: client 429 logged (`client_rate_limited`); queued, deduped and rejected
+  events carry a truncated daily-rotating client key, never an IP.
+- JUDGE-tls-checker-1: `.reviews/**` excluded from ESLint so `npm run lint` passes.
+
+### Changed (tls-checker review round 1 fixes)
+- TE-tls-checker-1: the single ClientHello also offers RSA key transport and 3DES suites (never
+  RC4), so legacy servers are observed and graded instead of reported as "not TLS".
+- New outcome codes: `closed_after_hello` (ungraded; temporary failure or a server/middlebox that
+  cannot handle a large PQ ClientHello), `no_common_params` (F), `client_cert_required` (ungraded).
+- TE-tls-checker-9: new grade reason `no_forward_secrecy` (cap E) for RSA key transport.
+- TE-tls-checker-2: pure ML-KEM-1024 is offered and counts as a post-quantum key exchange (A).
+- TE-tls-checker-7/8/10: unknown groups get `quantumRisk: unknown`; unparsable certificate dates
+  fail closed (`cert_expired`); observation schema rejects impossible version/suite/group combinations.
+- DA-tls-checker-4/7/8/3: the result page labels the letter as a grade of the negotiated
+  connection, always shows a scope note, shows "Post-quantum key exchange: yes/no (group)", and
+  the untrusted-chain text no longer overclaims.
+- TE-tls-checker-6: the SSRF e2e test asserts on BullMQ job counts and the queue event stream.
+- TE-tls-checker-12 / SEC-tls-checker-13: the OpenSSL >= 3.5 cross-check runs in CI (Debian 13 Go
+  container) and in `npm run go:integration`, and fails instead of skipping (`QR_REQUIRE_OPENSSL=1`).
+- Docs: ADR 0002 (trust anchors and bundle provenance, cipher list, outcomes, mTLS asymmetry,
+  connection-grade scope, checkId capability scope), plan, README deployment (proxy topology).
+
+### Added (tls-checker)
+- Free TLS check (module 1): form on `/` and `/check`, result page `/check/{checkId}`,
+  `POST /api/v1/tls-check` and `GET /api/v1/tls-check/{checkId}`.
+- `packages/shared`: `HostSchema`, TLS observation/response schemas and `gradeTls` (A-F rubric,
+  8 rules `tls.kex.classical-only`, `tls.version.legacy`, `tls.cipher.non-aead`,
+  `tls.cert.quantum-vulnerable-key`, `tls.cert.weak-key`, `tls.cert.weak-signature`,
+  `tls.cert.invalid`, `tls.cert.expiring`) with positive/negative fixtures and golden results.
+- Go worker: `netguard` SSRF guard (validate, resolve once via a configured public resolver,
+  public-only answers, IP pinning, `Dialer.Control` re-check, port 443, operator deny CIDRs),
+  `checker` (one stdlib `crypto/tls` handshake offering X25519MLKEM768, SecP256r1MLKEM768,
+  SecP384r1MLKEM1024 first; 256 KiB read cap; per-phase timeouts), `POST /v1/check` with bearer auth.
+- BullMQ `tls-check` queue and consumer (`npm run worker:tls`), Redis rate limits (10/min, 50/day
+  per HMAC'd client, 12/hour per target, 5-min dedupe, queue cap 500), 24 h result TTL.
+- OpenSSL 3.5+ integration cross-check, `qr_e2e`-only e2e backend (`cmd/tlse2e`) and a CI check
+  that the production worker binary contains no test seam. CI e2e job now runs Redis and Go.
+- ADR 0002; README deployment egress rules.
+
+### Security (tls-checker)
+- SEC-scaffold-3: per-request CSP nonce with `'strict-dynamic'` (`src/proxy.ts`); no
+  `'unsafe-inline'` scripts in production; e2e assertion.
+- SEC-scaffold-9: worker refuses to start without a >= 32-char token on any address; constant-time check.
+- SEC-scaffold-r2-1: env ban extended (`no-restricted-globals`, `globalThis[...]`, dynamic
+  import/require of `process`/`module`), inline `eslint-disable` comments disabled
+  (`noInlineConfig`), and a lint-independent grep test.
+- SEC-scaffold-r2-2: `NEXT_PUBLIC_APP_URL` must be an origin (no userinfo/path); production is
+  https-only unless `QR_E2E_ALLOW_HTTP_LOOPBACK=1` with a loopback host.
+
 ### Added
 - Monorepo scaffold: `apps/web` (Next.js, TypeScript strict, Tailwind, zod, Vitest, Playwright),
   `packages/shared` (Finding, ScanResult, Grade schemas; CycloneDX 1.6 CBOM types),

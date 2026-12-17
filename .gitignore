@@ -31,6 +31,9 @@ workers/tls/coverage.out
 
 # Private keys and certificates (e.g. the future GitHub App private key). Never commit.
 *.pem
+# Exception (SEC-tls-checker-15): the embedded Mozilla root bundle holds PUBLIC CA certificates
+# only (no keys). The TLS worker embeds it, so it must be committed. Pinned by SHA-256 in trust.go.
+!workers/tls/internal/trust/mozilla-roots.pem
 *.key
 *.p12
 *.pfx

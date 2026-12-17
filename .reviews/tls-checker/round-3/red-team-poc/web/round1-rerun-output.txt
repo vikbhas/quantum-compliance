@@ -1,0 +1,113 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (../../.reviews/tls-checker/round-1/red-team-poc/web/vitest.config.mts:4:26). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/viky/Desktop/QuantumReady/.reviews/tls-checker/round-1/red-team-poc/web
+
+ ✓ redteam.test.ts > RT-12 default TRUSTED_PROXY_HOPS=0: one client locks every user out > 50 junk requests from an attacker must not block a different visitor 19ms
+ ✓ redteam.test.ts > RT-12 default TRUSTED_PROXY_HOPS=0: one client locks every user out > 10 requests in one minute lock out everyone for that minute 1ms
+ ✓ redteam.test.ts > RT-13 per-client limit keyed on the full IPv6 address > one /64 must not get more than the per-client budget 7ms
+ ✓ redteam.test.ts > RT-13 per-client limit keyed on the full IPv6 address > clientKey differs for addresses in the same /64 (root cause) 1ms
+ × redteam.test.ts > RT-14 per-target cap is per hostname, not per target > one victim server must not receive more than 12 checks/hour via distinct names 5ms
+   → handshakes queued against one target in an hour: expected 40 to be less than or equal to 12
+ × redteam.test.ts > RT-15 dedupe hands one visitor's checkId to anyone who names the same host > a second client must not receive the first client's capability 1ms
+   → B got A's checkId (startedAt leaked: 2026-12-14T12:00:10.000Z): expected '3f1c2b8e-4a5d-4e6f-8a9b-000000000001' not to be '3f1c2b8e-4a5d-4e6f-8a9b-000000000001' // Object.is equality
+ ✓ redteam.test.ts > RT-16 X-Forwarded-For spoofing with TRUSTED_PROXY_HOPS > prepending entries does not change the key when a real proxy appends (hops=1) 0ms
+ × redteam.test.ts > RT-16 X-Forwarded-For spoofing with TRUSTED_PROXY_HOPS > garbage / non-IP entries do not create fresh buckets 1ms
+   → expected '127.0.0.1' to be null
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "127.0.0.1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "127.1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "2130706433" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "0x7f000001" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "0x7f.1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "0x7f.0x0.0x0.0x1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "0177.0.0.1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "017700000001" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "[::1]" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "::1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "[::ffff:127.0.0.1]" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "169.254.169.254" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "169.254.169.254." 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "0251.0376.0251.0376" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "localhost" 1ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "LOCALHOST." 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "foo.localhost" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "ｌｏｃａｌｈｏｓｔ" 1ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "foo.ｌｏｃａｌｈｏｓｔ" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "foo.local­host" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "foo.local​host" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "foo.LOCAL‍host" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "127。0。0。1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "１２７.０.０.１" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "foo．internal" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "metadata.google.internal" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "a.b.c.internal." 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "x.xn--lcalhost-4ya" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "%31%32%37.0.0.1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "127.0.0.1%2f" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "a@127.0.0.1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "127.0.0.1#.eu" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "127.0.0.1\\.eu" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "example.com:8443" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "example.com\n" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "exa mple.com" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "xn--.com" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "xn--zz.eu" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "①②⑦.0.0.1" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "1.1.1.1." 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "İstanbul.com" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com" 0ms
+ ✓ redteam.test.ts > RT-17 host encodings and IDN tricks never yield an internal or non-LDH host > "ß.de" 0ms
+ ✓ redteam.test.ts > RT-18 checkId enumeration > non-UUID or uppercase/variant ids are 404 and never touch storage 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  redteam.test.ts > RT-14 per-target cap is per hostname, not per target > one victim server must not receive more than 12 checks/hour via distinct names
+AssertionError: handshakes queued against one target in an hour: expected 40 to be less than or equal to 12
+ ❯ redteam.test.ts:92:76
+     90|     // 40 attackers (distinct IPs), each names a different subdomain o…
+     91|     for (let i = 1; i <= 40; i++) await handleCreate(post(`n${i}.wildc…
+     92|     expect(jobs.length, "handshakes queued against one target in an ho…
+       |                                                                            ^
+     93|   });
+     94| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  redteam.test.ts > RT-15 dedupe hands one visitor's checkId to anyone who names the same host > a second client must not receive the first client's capability
+AssertionError: B got A's checkId (startedAt leaked: 2026-12-14T12:00:10.000Z): expected '3f1c2b8e-4a5d-4e6f-8a9b-000000000001' not to be '3f1c2b8e-4a5d-4e6f-8a9b-000000000001' // Object.is equality
+ ❯ redteam.test.ts:103:86
+    101|     // Oracle: B learns that someone checked jane-doe.de in the last 5…
+    102|     const peek = (await (await handleGet(b.checkId, deps)).json()) as …
+    103|     expect(b.checkId, `B got A's checkId (startedAt leaked: ${peek.sta…
+       |                                                                                      ^
+    104|   });
+    105| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  redteam.test.ts > RT-16 X-Forwarded-For spoofing with TRUSTED_PROXY_HOPS > garbage / non-IP entries do not create fresh buckets
+AssertionError: expected '127.0.0.1' to be null
+
+- Expected:
+null
+
++ Received:
+"127.0.0.1"
+
+ ❯ redteam.test.ts:115:79
+    113|   it("garbage / non-IP entries do not create fresh buckets", () => {
+    114|     expect(clientIp(new Headers({ "x-forwarded-for": "<script>, evil" …
+    115|     expect(clientIp(new Headers({ "x-forwarded-for": "127.0.0.1:1234" …
+       |                                                                               ^
+    116|   });
+    117| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 49 passed (52)
+   Start at  16:06:38
+   Duration  214ms (transform 34%, import 33%, tests 32%, worker 2%)
+
