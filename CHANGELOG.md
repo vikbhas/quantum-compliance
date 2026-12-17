@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed (ci-maintenance)
+- CI on `main` was red: Dependabot's TypeScript 7.0.2 bump made `npm ci` fail (eslint-config-next and
+  typescript-eslint only support TypeScript < 6.1). Pinned TypeScript back to 6.0.3 and set Dependabot
+  to ignore TypeScript major updates until the ESLint tooling supports TS 7.
+
 ### Fixed (tls-checker review round 3 fixes)
 - SEC-tls-checker-27 / TE-tls-checker-r3-1 / RED-tls-checker-17 / DA-tls-checker-14 (MEDIUM): a
   server whose leaf certificate has an RSA key under 1024 bits was reported as the ungraded
