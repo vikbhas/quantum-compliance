@@ -1,0 +1,45 @@
+{
+  "ruleId": "tls.version.legacy",
+  "host": "example.com",
+  "now": "2026-12-14T12:00:00Z",
+  "positive": {
+    "tls10.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.version.legacy",
+        "algorithm": "TLS 1.0",
+        "quantumRisk": "unknown",
+        "severity": "high",
+        "title": "Deprecated TLS version negotiated",
+        "evidence": "tlsVersion=1.0",
+        "remediation": "Disable TLS 1.0 and 1.1; offer TLS 1.3 (and TLS 1.2 only where needed)."
+      }
+    ],
+    "tls11.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.version.legacy",
+        "algorithm": "TLS 1.1",
+        "quantumRisk": "unknown",
+        "severity": "high",
+        "title": "Deprecated TLS version negotiated",
+        "evidence": "tlsVersion=1.1",
+        "remediation": "Disable TLS 1.0 and 1.1; offer TLS 1.3 (and TLS 1.2 only where needed)."
+      }
+    ]
+  },
+  "negative": {
+    "tls12.json": [],
+    "tls13.json": []
+  }
+}

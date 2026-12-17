@@ -8,8 +8,16 @@ export default defineConfig({
     environment: "node",
     coverage: {
       provider: "v8",
-      include: ["src/lib/**/*.ts"],
-      exclude: ["src/**/*.test.ts"],
+      // Scanner-facing logic (API handlers, rate limiting, consumer) is held to 90% like lib/.
+      include: ["src/lib/**/*.ts", "src/server/**/*.ts"],
+      exclude: [
+        "src/**/*.test.ts",
+        // Wiring only (Redis/BullMQ construction, entry point, signals, test fake); exercised by e2e.
+        "src/server/tls-check/deps.ts",
+        "src/server/tls-check/main.ts",
+        "src/server/tls-check/testing.ts",
+        "src/lib/runtime.ts",
+      ],
       thresholds: { lines: 90, functions: 90, branches: 90, statements: 90 },
     },
   },

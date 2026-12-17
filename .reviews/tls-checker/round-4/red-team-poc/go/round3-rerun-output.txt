@@ -1,0 +1,41 @@
+=== RUN   TestRT3_SubKiloBitRSALeafEscapesF
+=== RUN   TestRT3_SubKiloBitRSALeafEscapesF/RSA-512-tls1_2
+    checker_rt3_test.go:130: RSA-512 -tls1_2: error="cert_key_too_small" graded=false
+    checker_rt3_test.go:132: ATTACK WORKED: honest server with an RSA-512 certificate (-tls1_2) gets ungraded "cert_key_too_small" instead of F (weak_key)
+=== RUN   TestRT3_SubKiloBitRSALeafEscapesF/RSA-768-tls1_2
+    checker_rt3_test.go:130: RSA-768 -tls1_2: error="cert_key_too_small" graded=false
+    checker_rt3_test.go:132: ATTACK WORKED: honest server with an RSA-768 certificate (-tls1_2) gets ungraded "cert_key_too_small" instead of F (weak_key)
+=== RUN   TestRT3_SubKiloBitRSALeafEscapesF/RSA-768-tls1_3
+    checker_rt3_test.go:130: RSA-768 -tls1_3: error="cert_key_too_small" graded=false
+    checker_rt3_test.go:132: ATTACK WORKED: honest server with an RSA-768 certificate (-tls1_3) gets ungraded "cert_key_too_small" instead of F (weak_key)
+=== RUN   TestRT3_SubKiloBitRSALeafEscapesF/RSA-512-tls1_3
+    checker_rt3_test.go:130: RSA-512 -tls1_3: error="no_common_params" graded=true
+=== RUN   TestRT3_SubKiloBitRSALeafEscapesF/RSA-1024-tls1_2
+    checker_rt3_test.go:124: RSA-1024 -tls1_2: observed tls=1.2 suite=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 key=RSA/1024 chainValid=true -> graded (weak_key => F)
+=== RUN   TestRT3_SubKiloBitRSALeafEscapesF/RSA-1024-tls1_3
+    checker_rt3_test.go:124: RSA-1024 -tls1_3: observed tls=1.3 suite=TLS_AES_128_GCM_SHA256 key=RSA/1024 chainValid=true -> graded (weak_key => F)
+--- FAIL: TestRT3_SubKiloBitRSALeafEscapesF (0.80s)
+    --- FAIL: TestRT3_SubKiloBitRSALeafEscapesF/RSA-512-tls1_2 (0.19s)
+    --- FAIL: TestRT3_SubKiloBitRSALeafEscapesF/RSA-768-tls1_2 (0.13s)
+    --- FAIL: TestRT3_SubKiloBitRSALeafEscapesF/RSA-768-tls1_3 (0.12s)
+    --- PASS: TestRT3_SubKiloBitRSALeafEscapesF/RSA-512-tls1_3 (0.11s)
+    --- PASS: TestRT3_SubKiloBitRSALeafEscapesF/RSA-1024-tls1_2 (0.13s)
+    --- PASS: TestRT3_SubKiloBitRSALeafEscapesF/RSA-1024-tls1_3 (0.12s)
+=== RUN   TestRT3_WeakServerLaundersFWithOneAlertAfterCertificate
+    checker_rt3_test.go:159: control: tls=1.0 suite=TLS_RSA_WITH_AES_128_CBC_SHA kex=none key=1024 (graded F)
+    checker_rt3_test.go:166: with internal_error after the certificate: error="handshake_aborted"
+    checker_rt3_test.go:168: ATTACK WORKED (design-level): a TLS 1.0/RSA-kex/RSA-1024/expired server escapes F with one alert after its certificate
+--- FAIL: TestRT3_WeakServerLaundersFWithOneAlertAfterCertificate (0.04s)
+=== RUN   TestRT3_LargeCertificateRequestCAListStaysUngraded
+    checker_rt3_test.go:210: version 303, 1862 CA names: error="client_cert_required"
+    checker_rt3_test.go:210: version 304, 1862 CA names: error=""
+--- PASS: TestRT3_LargeCertificateRequestCAListStaysUngraded (0.80s)
+FAIL
+FAIL	quantumready/workers/tls/internal/checker	1.948s
+=== RUN   TestRT3_MoreInternalAndMetadataFormsDenied
+--- PASS: TestRT3_MoreInternalAndMetadataFormsDenied (0.00s)
+=== RUN   TestRT3_DialRefusesInternalAndOtherPorts
+--- PASS: TestRT3_DialRefusesInternalAndOtherPorts (0.00s)
+PASS
+ok  	quantumready/workers/tls/internal/netguard	1.545s
+FAIL

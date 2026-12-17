@@ -15,3 +15,12 @@ the named feature's architect plan; items marked SHIP BLOCKER must be closed bef
 | SEC-scaffold-r2-4 | INFO | ci-maintenance | `prepare` script: don't override an existing `core.hooksPath`, don't hide failures with `|| true`, and tell developers when the hook is not installed. |
 
 Source of the r2 rows: `.reviews/scaffold/round-2/verdict.md`.
+
+## Status update from tls-checker round 1 (builder; verified by judge, see .reviews/tls-checker/round-1/verdict.md)
+
+| ID | Status | Where |
+| --- | --- | --- |
+| SEC-scaffold-3 | Implemented | `apps/web/src/proxy.ts`, `src/lib/csp.ts` (+ `csp.test.ts`), e2e `SEC-scaffold-3` test in `e2e/tls-check.spec.ts` |
+| SEC-scaffold-9 | Implemented | `workers/tls/internal/server` (bearer auth), `cmd/tlsworker` refuses to start without a token on any address |
+| SEC-scaffold-r2-1 | Implemented | `eslint.config.mjs`, `src/lib/eslint-env-ban.test.ts`, `src/lib/process-grep.test.ts` |
+| SEC-scaffold-r2-2 | Implemented | `apps/web/src/lib/env.ts`, `src/lib/env.test.ts`, `.env.example` |

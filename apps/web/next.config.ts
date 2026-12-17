@@ -1,24 +1,9 @@
 import type { NextConfig } from "next";
+import { API_CSP } from "./src/lib/csp";
 
-const isDev = process.env.NODE_ENV !== "production";
-
-// Strict CSP. 'unsafe-eval' is only needed by React dev tooling and is dropped in production.
-// When nonces are needed for inline scripts, move this to middleware (see ADR 0001).
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
-].join("; ");
-
+// The page CSP (nonce + 'strict-dynamic', no 'unsafe-inline' scripts) is set per request in
+// src/proxy.ts (SEC-scaffold-3). Static headers below apply to every response.
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -32,7 +17,18 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ["@quantumready/shared"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: API_CSP }] },
+      // Plan §6: result pages are unlisted capabilities (unguessable UUID); never index or cache them.
+      {
+        source: "/check/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+    ];
   },
 };
 

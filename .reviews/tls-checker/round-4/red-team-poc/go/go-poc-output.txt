@@ -1,0 +1,95 @@
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/server_hello_done
+    checker_rt4_test.go:141: RSA-512 leaf, then server_hello_done -> error="cert_key_too_small" graded=true
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/alert80
+    checker_rt4_test.go:141: RSA-512 leaf, then alert80           -> error="handshake_aborted" graded=false
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-512 leaf was sent, but the result is "handshake_aborted", not cert_key_too_small (F weak_key)
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/alert40
+    checker_rt4_test.go:141: RSA-512 leaf, then alert40           -> error="no_common_params" graded=true
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-512 leaf was sent, but the result is "no_common_params", not cert_key_too_small (F weak_key)
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/close
+    checker_rt4_test.go:141: RSA-512 leaf, then close             -> error="handshake_aborted" graded=false
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-512 leaf was sent, but the result is "handshake_aborted", not cert_key_too_small (F weak_key)
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/stall
+    checker_rt4_test.go:141: RSA-512 leaf, then stall             -> error="timeout" graded=false
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-512 leaf was sent, but the result is "timeout", not cert_key_too_small (F weak_key)
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/server_hello_done
+    checker_rt4_test.go:141: RSA-768 leaf, then server_hello_done -> error="cert_key_too_small" graded=true
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/alert80
+    checker_rt4_test.go:141: RSA-768 leaf, then alert80           -> error="handshake_aborted" graded=false
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-768 leaf was sent, but the result is "handshake_aborted", not cert_key_too_small (F weak_key)
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/alert40
+    checker_rt4_test.go:141: RSA-768 leaf, then alert40           -> error="no_common_params" graded=true
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-768 leaf was sent, but the result is "no_common_params", not cert_key_too_small (F weak_key)
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/close
+    checker_rt4_test.go:141: RSA-768 leaf, then close             -> error="handshake_aborted" graded=false
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-768 leaf was sent, but the result is "handshake_aborted", not cert_key_too_small (F weak_key)
+=== RUN   TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/stall
+    checker_rt4_test.go:141: RSA-768 leaf, then stall             -> error="timeout" graded=false
+    checker_rt4_test.go:146: ATTACK WORKED: RSA-768 leaf was sent, but the result is "timeout", not cert_key_too_small (F weak_key)
+--- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12 (3.03s)
+    --- PASS: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/server_hello_done (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/alert80 (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/alert40 (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/close (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa512/stall (1.50s)
+    --- PASS: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/server_hello_done (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/alert80 (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/alert40 (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/close (0.00s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesCertKeyTooSmallInTLS12/rsa768/stall (1.50s)
+=== RUN   TestRT4_SubKiloBitLeafEscapesViaTimeoutInTLS13
+=== RUN   TestRT4_SubKiloBitLeafEscapesViaTimeoutInTLS13/close
+    checker_rt4_test.go:214: TLS 1.3 RSA-768 leaf, close after Certificate -> error="cert_key_too_small" graded=true
+=== RUN   TestRT4_SubKiloBitLeafEscapesViaTimeoutInTLS13/stall
+    checker_rt4_test.go:214: TLS 1.3 RSA-768 leaf, stall after Certificate -> error="timeout" graded=false
+    checker_rt4_test.go:216: ATTACK WORKED: RSA-768 leaf seen in VerifyConnection, but result is "timeout" (ungraded)
+--- FAIL: TestRT4_SubKiloBitLeafEscapesViaTimeoutInTLS13 (1.62s)
+    --- PASS: TestRT4_SubKiloBitLeafEscapesViaTimeoutInTLS13/close (0.01s)
+    --- FAIL: TestRT4_SubKiloBitLeafEscapesViaTimeoutInTLS13/stall (1.50s)
+=== RUN   TestRT4_BoundaryExactBitLengths
+=== RUN   TestRT4_BoundaryExactBitLengths/1023
+    checker_rt4_test.go:235: RSA leaf N.BitLen()=1023 -> error="cert_key_too_small" graded=true
+=== RUN   TestRT4_BoundaryExactBitLengths/1024
+    checker_rt4_test.go:235: RSA leaf N.BitLen()=1024 -> error="handshake_aborted" graded=false
+=== RUN   TestRT4_BoundaryExactBitLengths/1025
+    checker_rt4_test.go:235: RSA leaf N.BitLen()=1025 -> error="handshake_aborted" graded=false
+--- PASS: TestRT4_BoundaryExactBitLengths (0.02s)
+    --- PASS: TestRT4_BoundaryExactBitLengths/1023 (0.01s)
+    --- PASS: TestRT4_BoundaryExactBitLengths/1024 (0.01s)
+    --- PASS: TestRT4_BoundaryExactBitLengths/1025 (0.00s)
+=== RUN   TestRT4_ChainOrderTricks
+=== RUN   TestRT4_ChainOrderTricks/good-leaf-then-weak-extra
+    checker_rt4_test.go:258: [RSA-2048 leaf, RSA-512 extra] -> observed tls=1.3 key=RSA/2048
+=== RUN   TestRT4_ChainOrderTricks/weak-first-then-good
+    checker_rt4_test.go:268: [RSA-512 first, RSA-2048 second] -> error="cert_key_too_small" graded=true
+--- PASS: TestRT4_ChainOrderTricks (0.09s)
+    --- PASS: TestRT4_ChainOrderTricks/good-leaf-then-weak-extra (0.01s)
+    --- PASS: TestRT4_ChainOrderTricks/weak-first-then-good (0.03s)
+=== RUN   TestRT4_UnparsedWeakKeyTypesEscape
+    checker_rt4_test.go:305: Go x509 parse of RSA-PSS-768 leaf: err=<nil> alg=0 pub=<nil>
+=== RUN   TestRT4_UnparsedWeakKeyTypesEscape/rsa-pss-768
+    checker_rt4_test.go:312: RSA-PSS SPKI 768-bit leaf -> error="handshake_aborted" graded=false
+    checker_rt4_test.go:314: ATTACK WORKED (malicious server only): a 768-bit RSA key in an RSASSA-PSS SPKI gets ungraded "handshake_aborted"
+=== RUN   TestRT4_UnparsedWeakKeyTypesEscape/rsa-16384-control
+    checker_rt4_test.go:321: RSA-16384 leaf (strong, above crypto/tls 8192 cap) -> error="handshake_aborted" graded=false (recorded only)
+--- FAIL: TestRT4_UnparsedWeakKeyTypesEscape (0.06s)
+    --- FAIL: TestRT4_UnparsedWeakKeyTypesEscape/rsa-pss-768 (0.00s)
+    --- PASS: TestRT4_UnparsedWeakKeyTypesEscape/rsa-16384-control (0.00s)
+=== RUN   TestRT4_OpenSSLRSAPSSLeaf
+=== RUN   TestRT4_OpenSSLRSAPSSLeaf/-tls1_2
+    checker_rt4_test.go:384: OpenSSL RSA-PSS-768 leaf -tls1_2 -> error="no_common_params" graded=true
+=== RUN   TestRT4_OpenSSLRSAPSSLeaf/-tls1_3
+    checker_rt4_test.go:384: OpenSSL RSA-PSS-768 leaf -tls1_3 -> error="no_common_params" graded=true
+--- PASS: TestRT4_OpenSSLRSAPSSLeaf (0.17s)
+    --- PASS: TestRT4_OpenSSLRSAPSSLeaf/-tls1_2 (0.06s)
+    --- PASS: TestRT4_OpenSSLRSAPSSLeaf/-tls1_3 (0.06s)
+=== RUN   TestRT4_NoCertificateDrivenFetchOnNewPaths
+    checker_rt4_test.go:413: /etc/ssl/cert.pem not usable: trust: no usable trust anchors: certificate 10: x509: negative serial number
+    checker_rt4_test.go:461: [embedded] RSA-512 leaf with AIA/OCSP/CRL -> error="cert_key_too_small" graded=true
+    checker_rt4_test.go:470: [embedded] RSA-1024 intermediate sent=false -> observed tls=1.3 key=RSA/2048 chainValid=false
+    checker_rt4_test.go:470: [embedded] RSA-1024 intermediate sent=true -> observed tls=1.3 key=RSA/2048 chainValid=false
+--- PASS: TestRT4_NoCertificateDrivenFetchOnNewPaths (0.10s)
+FAIL
+FAIL	quantumready/workers/tls/internal/checker	5.559s
+FAIL

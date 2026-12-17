@@ -1,0 +1,64 @@
+{
+  "ruleId": "tls.cert.quantum-vulnerable-key",
+  "host": "example.com",
+  "now": "2026-12-14T12:00:00Z",
+  "positive": {
+    "ecdsa-p256.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.quantum-vulnerable-key",
+        "algorithm": "ECDSA",
+        "keySizeBits": 256,
+        "quantumRisk": "vulnerable",
+        "severity": "medium",
+        "title": "Certificate key is breakable by a quantum computer",
+        "evidence": "publicKeyAlgorithm=ECDSA keySizeBits=256",
+        "remediation": "Track PQ certificate support (ML-DSA) in the WebPKI and plan the switch; no publicly trusted PQ certificates exist yet, so this does not lower the grade."
+      }
+    ],
+    "ed25519.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.quantum-vulnerable-key",
+        "algorithm": "Ed25519",
+        "keySizeBits": 256,
+        "quantumRisk": "vulnerable",
+        "severity": "medium",
+        "title": "Certificate key is breakable by a quantum computer",
+        "evidence": "publicKeyAlgorithm=Ed25519 keySizeBits=256",
+        "remediation": "Track PQ certificate support (ML-DSA) in the WebPKI and plan the switch; no publicly trusted PQ certificates exist yet, so this does not lower the grade."
+      }
+    ],
+    "rsa-2048.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.quantum-vulnerable-key",
+        "algorithm": "RSA",
+        "keySizeBits": 2048,
+        "quantumRisk": "vulnerable",
+        "severity": "medium",
+        "title": "Certificate key is breakable by a quantum computer",
+        "evidence": "publicKeyAlgorithm=RSA keySizeBits=2048",
+        "remediation": "Track PQ certificate support (ML-DSA) in the WebPKI and plan the switch; no publicly trusted PQ certificates exist yet, so this does not lower the grade."
+      }
+    ]
+  },
+  "negative": {
+    "ml-dsa-65.json": []
+  }
+}

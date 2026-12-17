@@ -1,0 +1,19 @@
+ATTACK WORKED L1 hops=0 global lockout: attacker 10x invalid host -> [400,400,400,400,400,400,400,400,400,400]; unrelated visitor -> 429 {"error":"rate_limited","retryAfterSeconds":20}
+ATTACK WORKED L2 XFF spoof (hops=1, no proxy): 25 requests with rotating spoofed XFF: 25 not rate-limited; without XFF the 11th -> 429 (Next does not add the socket IP)
+held          L3 worker without token: POST /v1/check -> [401,401,401]; GET /healthz -> 200 (unauthenticated, no data)
+ATTACK WORKED L4 dedupe checkId disclosure: A=202 61ed3039-b32c-4ff5-9c47-7834aa818f05  B=202 61ed3039-b32c-4ff5-9c47-7834aa818f05; B reads A's result: completed grade=B startedAt=2026-12-14T16:45:40.922Z
+held          L5 host encodings accepted: all 15 -> 400 invalid_host
+held          L6 body tricks: {"dupKey":400,"proto":400,"array":400,"textPlain":400,"big":400}
+held          L7 result page headers: x-robots-tag=noindex cache-control=no-store csp=default-src 'self'; script-src 'self' 'nonce-EX0P1Iqe5icLh4ZLxD2DqA==' 'strict-d...
+
+3/7 attacks worked
+--- worker log (tail)
+{"time":"2026-12-14T17:45:39.542654+01:00","level":"INFO","msg":"qr_e2e: netguard e2e seam active"}
+{"time":"2026-12-14T17:45:39.543647+01:00","level":"INFO","msg":"listening","addr":"127.0.0.1:18281"}
+{"time":"2026-12-14T17:45:40.947789+01:00","level":"INFO","msg":"check","checkId":"61ed3039-b32c-4ff5-9c47-7834aa818f05","host":"classical.e2e-fixture.eu","outcome":"ok","durationMs":1}
+--- consumer log (tail)
+> @quantumready/web@0.0.0 worker:tls
+> tsx --tsconfig tsconfig.json src/server/tls-check/main.ts
+
+{"time":"2026-12-14T16:45:40.008Z","msg":"tls-check consumer ready","concurrency":8}
+{"time":"2026-12-14T16:45:40.954Z","msg":"tls_check_done","checkId":"61ed3039-b32c-4ff5-9c47-7834aa818f05","host":"classical.e2e-fixture.eu","outcome":"completed","grade":"B","durationMs":24}

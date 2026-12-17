@@ -1,0 +1,17 @@
+{
+  "tlsVersion": "1.2",
+  "cipherSuite": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+  "kexGroup": "P-256",
+  "kexGroupId": 23,
+  "x25519mlkem768": false,
+  "cert": {
+    "publicKeyAlgorithm": "ECDSA",
+    "keySizeBits": 256,
+    "signatureAlgorithm": "ECDSA-SHA256",
+    "notBefore": "2026-11-01T00:00:00Z",
+    "notAfter": "2027-02-01T00:00:00Z",
+    "chainValid": true,
+    "hostnameMatch": true
+  },
+  "resolvedFamily": "ipv4"
+}

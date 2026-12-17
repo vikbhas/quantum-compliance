@@ -1,0 +1,45 @@
+{
+  "ruleId": "tls.cert.expiring",
+  "host": "example.com",
+  "now": "2026-12-14T12:00:00Z",
+  "positive": {
+    "expires-in-3-days.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.expiring",
+        "algorithm": "X.509",
+        "quantumRisk": "unknown",
+        "severity": "medium",
+        "title": "Certificate expires within 7 days",
+        "evidence": "daysLeft=3",
+        "remediation": "Renew the certificate and automate renewal (ACME)."
+      }
+    ],
+    "expires-in-7-days.json": [
+      {
+        "source": "tls",
+        "location": {
+          "kind": "endpoint",
+          "host": "example.com",
+          "port": 443
+        },
+        "ruleId": "tls.cert.expiring",
+        "algorithm": "X.509",
+        "quantumRisk": "unknown",
+        "severity": "medium",
+        "title": "Certificate expires within 7 days",
+        "evidence": "daysLeft=7",
+        "remediation": "Renew the certificate and automate renewal (ACME)."
+      }
+    ]
+  },
+  "negative": {
+    "already-expired.json": [],
+    "expires-in-30-days.json": []
+  }
+}

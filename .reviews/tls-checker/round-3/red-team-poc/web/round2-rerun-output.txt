@@ -1,0 +1,118 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (../../.reviews/tls-checker/round-2/red-team-poc/web/vitest.config.mts:4:26). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/viky/Desktop/QuantumReady/.reviews/tls-checker/round-2/red-team-poc/web
+
+stdout | redteam-r2.test.ts > RT2-W1 per-client identity is the /64: one routed /48 (free tunnel-broker allocation) is 65 536 clients > one /48 must not get far more than one client's budget per minute
+RT2-W1: accepted 500/600 from one /48 in one minute; jobs=500; MAX_QUEUE_DEPTH=500
+
+stdout | redteam-r2.test.ts > RT2-W1 per-client identity is the /64: one routed /48 (free tunnel-broker allocation) is 65 536 clients > one /48 must not get far more than one client's budget per minute
+RT2-W1: unrelated visitor -> 503 {"error":"busy"}
+
+stdout | redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > TRUSTED_PROXY_HOPS=0 + QR_ALLOW_NO_PROXY=1: 120 invalid requests in a minute lock every visitor out
+RT2-W2a: jobs created by attacker=0; visitor -> 429 {"error":"rate_limited","retryAfterSeconds":60}
+
+stdout | redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > 5000 junk requests spread over the day lock every visitor out until UTC midnight
+RT2-W2b: after 5000 junk requests (00:00-00:51 UTC) visitor at 09:00 -> 429 {"error":"rate_limited","retryAfterSeconds":54000}
+
+ × redteam-r2.test.ts > RT2-W1 per-client identity is the /64: one routed /48 (free tunnel-broker allocation) is 65 536 clients > one /48 must not get far more than one client's budget per minute 66ms
+   → legitimate visitor after a single /48 filled the queue: expected 503 to be 202 // Object.is equality
+ × redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > TRUSTED_PROXY_HOPS=0 + QR_ALLOW_NO_PROXY=1: 120 invalid requests in a minute lock every visitor out 5ms
+   → visitor locked out by someone else's junk requests: expected 429 to be 202 // Object.is equality
+stdout | redteam-r2.test.ts > RT2-W4 host-cap claim race: lock a victim domain for other visitors > an attacker hammering one host for 3 hours (plus bursts of 25 parallel at every dedupe expiry) never gets a visitor a 429
+RT2-W4: attacker requests=18000; visitor 429s=0
+
+ × redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > 5000 junk requests spread over the day lock every visitor out until UTC midnight 108ms
+   → visitor locked out for the rest of the UTC day: expected 429 to be 202 // Object.is equality
+ × redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > TRUSTED_PROXY_HOPS=1 behind a proxy that appends ip:port (e.g. Azure Application Gateway) makes everyone unidentified 1ms
+   → expected '198.51.100.7' to be null
+ ✓ redteam-r2.test.ts > RT2-W3 X-Forwarded-For with TRUSTED_PROXY_HOPS (controls) > hops=2: client-prepended entries never change the identity 0ms
+ ✓ redteam-r2.test.ts > RT2-W3 X-Forwarded-For with TRUSTED_PROXY_HOPS (controls) > two X-Forwarded-For header lines are joined, the proxy's entry still wins 0ms
+ ✓ redteam-r2.test.ts > RT2-W3 X-Forwarded-For with TRUSTED_PROXY_HOPS (controls) > IPv4-mapped/hex/expanded forms of one IPv4 share one key; SIIT/compatible forms cannot mint fresh keys 0ms
+ ✓ redteam-r2.test.ts > RT2-W4 host-cap claim race: lock a victim domain for other visitors > an attacker hammering one host for 3 hours (plus bursts of 25 parallel at every dedupe expiry) never gets a visitor a 429 307ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  redteam-r2.test.ts > RT2-W1 per-client identity is the /64: one routed /48 (free tunnel-broker allocation) is 65 536 clients > one /48 must not get far more than one client's budget per minute
+AssertionError: legitimate visitor after a single /48 filled the queue: expected 503 to be 202 // Object.is equality
+
+- Expected
++ Received
+
+- 202
++ 503
+
+ ❯ redteam-r2.test.ts:90:85
+     88|     const victim = await handleCreate(post({ host: "victim-company.eu"…
+     89|     console.log(`RT2-W1: unrelated visitor -> ${victim.status} ${JSON.…
+     90|     expect(victim.status, "legitimate visitor after a single /48 fille…
+       |                                                                                     ^
+     91|     expect(accepted, "checks accepted from ONE /48 in one minute (one …
+     92|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > TRUSTED_PROXY_HOPS=0 + QR_ALLOW_NO_PROXY=1: 120 invalid requests in a minute lock every visitor out
+AssertionError: visitor locked out by someone else's junk requests: expected 429 to be 202 // Object.is equality
+
+- Expected
++ Received
+
+- 202
++ 429
+
+ ❯ redteam-r2.test.ts:101:81
+     99|     const victim = await handleCreate(post({ host: "victim-company.eu"…
+    100|     console.log(`RT2-W2a: jobs created by attacker=${jobs.length}; vis…
+    101|     expect(victim.status, "visitor locked out by someone else's junk r…
+       |                                                                                 ^
+    102|   });
+    103|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > 5000 junk requests spread over the day lock every visitor out until UTC midnight
+AssertionError: visitor locked out for the rest of the UTC day: expected 429 to be 202 // Object.is equality
+
+- Expected
++ Received
+
+- 202
++ 429
+
+ ❯ redteam-r2.test.ts:114:77
+    112|     const body = await victim.json();
+    113|     console.log(`RT2-W2b: after 5000 junk requests (00:00-00:51 UTC) v…
+    114|     expect(victim.status, "visitor locked out for the rest of the UTC …
+       |                                                                             ^
+    115|   });
+    116|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  redteam-r2.test.ts > RT2-W2 unidentified global ceiling: one client exhausts it with junk and DoSes every unidentified visitor > TRUSTED_PROXY_HOPS=1 behind a proxy that appends ip:port (e.g. Azure Application Gateway) makes everyone unidentified
+AssertionError: expected '198.51.100.7' to be null
+
+- Expected:
+null
+
++ Received:
+"198.51.100.7"
+
+ ❯ redteam-r2.test.ts:118:83
+    116|
+    117|   it("TRUSTED_PROXY_HOPS=1 behind a proxy that appends ip:port (e.g. A…
+    118|     expect(clientIp(new Headers({ "x-forwarded-for": "198.51.100.7:512…
+       |                                                                                   ^
+    119|     expect(clientIp(new Headers({ "x-forwarded-for": "[2001:db8::7]:51…
+    120|     const { deps } = stack(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 4 passed (8)
+   Start at  16:06:37
+   Duration  653ms (tests 89%, import 8%, transform 3%)
+

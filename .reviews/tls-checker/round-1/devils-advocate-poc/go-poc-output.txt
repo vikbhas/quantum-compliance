@@ -1,0 +1,13 @@
+    kex_test.go:66: default client vs RSA-kex-only: err=remote error: tls: handshake failure
+    kex_test.go:69: explicit all suites vs RSA-kex-only: err=<nil> suite=TLS_RSA_WITH_AES_128_GCM_SHA256 curve=0
+    kex_test.go:76: explicit vs 3DES-only: err=<nil> suite=TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA
+    kex_test.go:85: explicit vs server (Go server picks by client order unless...): err=<nil> suite=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+    kex_test.go:92: server min TLS1.0 max 1.3: err=<nil> version=304 curve=4588
+    kex_test.go:117: ClientHello bytes: 1500
+    kex_test.go:137: server sends leaf only (intermediate omitted, AIA present): err=x509: certificate signed by unknown authority
+    kex_test.go:138: server sends full chain: err=<nil>
+    kex_test.go:141: empty root pool (CA bundle missing in image): err=x509: certificate signed by unknown authority
+ok  	kex	1.138s
+    aia_test.go:20: AIA fetch received: GET /inter.cer
+    aia_test.go:31: verify err=x509: “x.test” certificate is not trusted; AIA/OCSP fetches to loopback=1
+ok  	kex	2.335s

@@ -1,0 +1,17 @@
+{
+  "tlsVersion": "1.2",
+  "cipherSuite": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+  "kexGroup": "X25519",
+  "kexGroupId": 29,
+  "x25519mlkem768": false,
+  "cert": {
+    "publicKeyAlgorithm": "RSA",
+    "keySizeBits": 2048,
+    "signatureAlgorithm": "SHA256-RSA",
+    "notBefore": "2026-11-01T00:00:00Z",
+    "notAfter": "2027-02-01T00:00:00Z",
+    "chainValid": true,
+    "hostnameMatch": true
+  },
+  "resolvedFamily": "ipv4"
+}

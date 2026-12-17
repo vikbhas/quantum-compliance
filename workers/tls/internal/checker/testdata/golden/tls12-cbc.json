@@ -1,0 +1,19 @@
+{
+  "observation": {
+    "tlsVersion": "1.2",
+    "cipherSuite": "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+    "kexGroup": "P-384",
+    "kexGroupId": 24,
+    "x25519mlkem768": false,
+    "cert": {
+      "publicKeyAlgorithm": "ECDSA",
+      "keySizeBits": 256,
+      "signatureAlgorithm": "ECDSA-SHA256",
+      "notBefore": "NORMALISED",
+      "notAfter": "NORMALISED",
+      "chainValid": true,
+      "hostnameMatch": true
+    },
+    "resolvedFamily": "ipv4"
+  }
+}

@@ -1,0 +1,64 @@
+--- CA-bundle override refusals (production tlsworker)
+TLS_WORKER_CA_BUNDLE=relative/roots.pem -> "err":"TLS_WORKER_CA_BUNDLE: trust: no usable trust anchors: bundle path must be absolute"
+TLS_WORKER_CA_BUNDLE=/etc/ssl/cert.pem -> "err":"TLS_WORKER_CA_BUNDLE: trust: no usable trust anchors: certificate 10: x509: negative serial number"
+TLS_WORKER_CA_BUNDLE=/dev/null -> "err":"TLS_WORKER_CA_BUNDLE: trust: no usable trust anchors"
+TLS_WORKER_CA_BUNDLE=/var/folders/fm/vmt9748d4_s6s7b0l731r1tw0000gn/T/rt2-live.XXXXXX.ZhjLGh6Ucu/does-not-exist.pem -> "err":"TLS_WORKER_CA_BUNDLE: trust: no usable trust anchors: open /var/folders/fm/vmt9748d4_s6s7b0l731r1tw0000gn/T/rt2-live.XXXXXX.ZhjLGh6Ucu/does-not-exist.pem: no such file or directory"
+--- negative control: production start without TRUSTED_PROXY_HOPS / QR_ALLOW_NO_PROXY
+app without hops: POST -> HTTP 500; log: Invalid environment variables: TRUSTED_PROXY_HOPS
+ATTACK WORKED L1 unidentified ceiling DoS (hops=0 + QR_ALLOW_NO_PROXY=1): attacker 120x invalid host -> {"400":120}; unrelated visitor -> 429 {"error":"rate_limited","retryAfterSeconds":50}
+ATTACK WORKED L2 /48 rotation (hops=1): 60 requests from one /48 (one per /64): 60 passed the per-client limit; control: 30 from one /64 -> 10 passed (fix for SEC-2 holds)
+held          L3 SSRF via DNS answers (production worker): imds=no_public_address azure=no_public_address loop6=no_public_address siit=no_public_address mapped=no_public_address srv6=no_public_address unalloc=no_public_address nat64=no_public_address nat64local=no_public_address sixto4=no_public_address teredo=no_public_address doc3fff=no_public_address ula=no_public_address mixed=no_public_address
+held          L4 host-cap lock (30 parallel): burst -> {"202":30}, distinct checkIds=1; visitor -> 202
+--- 2 of 4 live attacks worked
+--- DNS names the production worker asked the stub for (all must be *.poc-attacker.eu)
+   1 azure.poc-attacker.eu 1
+   1 azure.poc-attacker.eu 28
+   1 doc3fff.poc-attacker.eu 1
+   1 doc3fff.poc-attacker.eu 28
+   1 imds.poc-attacker.eu 1
+   1 imds.poc-attacker.eu 28
+   1 lockme.poc-attacker.eu 1
+   1 lockme.poc-attacker.eu 28
+   1 loop6.poc-attacker.eu 1
+   1 loop6.poc-attacker.eu 28
+   1 mapped.poc-attacker.eu 1
+   1 mapped.poc-attacker.eu 28
+   1 mixed.poc-attacker.eu 1
+   1 mixed.poc-attacker.eu 28
+   1 nat64.poc-attacker.eu 1
+   1 nat64.poc-attacker.eu 28
+   1 nat64local.poc-attacker.eu 1
+   1 nat64local.poc-attacker.eu 28
+   1 siit.poc-attacker.eu 1
+   1 siit.poc-attacker.eu 28
+   1 sixto4.poc-attacker.eu 1
+   1 sixto4.poc-attacker.eu 28
+   1 srv6.poc-attacker.eu 1
+   1 srv6.poc-attacker.eu 28
+   1 teredo.poc-attacker.eu 1
+   1 teredo.poc-attacker.eu 28
+   1 ula.poc-attacker.eu 1
+   1 ula.poc-attacker.eu 28
+   1 unalloc.poc-attacker.eu 1
+   1 unalloc.poc-attacker.eu 28
+--- worker log (outcomes)
+   1 "host":"azure.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"doc3fff.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"imds.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"lockme.poc-attacker.eu","outcome":"dns_failed"
+   1 "host":"loop6.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"mapped.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"mixed.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"nat64.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"nat64local.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"siit.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"sixto4.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"srv6.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"teredo.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"ula.poc-attacker.eu","outcome":"no_public_address"
+   1 "host":"unalloc.poc-attacker.eu","outcome":"no_public_address"
+./run-live.sh: line 16: 75976 Terminated: 15          python3 -I "$here/dns_stub.py" $DNSPORT "$logs/dns.log"
+./run-live.sh: line 16: 76015 Terminated: 15          ( cd "$web" && env "${common[@]}" NEXT_PUBLIC_APP_URL="http://127.0.0.1:$P1" TRUSTED_PROXY_HOPS=1 npm run worker:tls > "$logs/consumer.log" 2>&1 )
+./run-live.sh: line 16: 76016 Terminated: 15          ( cd "$web" && env "${common[@]}" NEXT_PUBLIC_APP_URL="http://127.0.0.1:$P0" TRUSTED_PROXY_HOPS=0 QR_ALLOW_NO_PROXY=1 npx next start -H 127.0.0.1 -p $P0 > "$logs/app0.log" 2>&1 )
+./run-live.sh: line 16: 76018 Terminated: 15          ( cd "$web" && env "${common[@]}" NEXT_PUBLIC_APP_URL="http://127.0.0.1:$P1" TRUSTED_PROXY_HOPS=1 npx next start -H 127.0.0.1 -p $P1 > "$logs/app1.log" 2>&1 )
+./run-live.sh: line 16: 76020 Terminated: 15          ( cd "$web" && env "${common[@]}" NEXT_PUBLIC_APP_URL="http://127.0.0.1:$P2" npx next start -H 127.0.0.1 -p $P2 > "$logs/app2.log" 2>&1 )
