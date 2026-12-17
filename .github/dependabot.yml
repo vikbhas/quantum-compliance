@@ -6,6 +6,11 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 10
+    ignore:
+      # eslint-config-next / typescript-eslint support TypeScript < 6.1 only. A TS 7 bump
+      # broke `npm ci` on main (ERESOLVE). Remove once both declare TS 7 peer support.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: gomod
     directory: /workers/tls
     schedule: { interval: weekly }
