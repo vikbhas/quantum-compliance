@@ -23,6 +23,11 @@ async function createCheck(request: APIRequestContext, host: string, ip = client
 
 test("PQ host: grade A and post-quantum key exchange: yes", async ({ page }) => {
   await page.setExtraHTTPHeaders({ "x-forwarded-for": clientIp() });
+  // D-7: count result polls; backoff (0.5, 1, 2, 4 s ...) needs far fewer than the old 1 s x 20.
+  const polls: string[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/v1\/tls-check\/[0-9a-f-]{36}$/.test(r.url())) polls.push(r.url());
+  });
   await page.goto("/check");
   await page.getByLabel("Domain").fill(PQ_HOST);
   await page.getByRole("button", { name: "Check TLS" }).click();
@@ -37,6 +42,11 @@ test("PQ host: grade A and post-quantum key exchange: yes", async ({ page }) => 
     "does not test whether older TLS versions or weaker cipher suites are also enabled",
   );
   await expect(page.getByTestId("scope-note")).toContainText("does not mean the certificate is quantum-safe");
+  expect(polls.length).toBeGreaterThan(0);
+  expect(polls.length).toBeLessThanOrEqual(9);
+  // checker-ui: a graded result offers the share link and the PDF gate.
+  await expect(page.getByRole("button", { name: "Create share link" })).toBeVisible();
+  await expect(page.getByTestId("report-gate")).toBeVisible();
 });
 
 test("classical host: grade B and post-quantum key exchange: no", async ({ page }) => {

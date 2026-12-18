@@ -51,7 +51,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_RSA_BITS = 2048;
 const MIN_ECDSA_BITS = 256;
 const WEAK_SIGNATURES = new Set(["MD2-RSA", "MD5-RSA", "SHA1-RSA", "DSA-SHA1", "ECDSA-SHA1"]);
-const QUANTUM_VULNERABLE_KEYS = new Set(["RSA", "ECDSA", "Ed25519"]);
+/**
+ * Certificate key algorithms that a cryptographically relevant quantum computer breaks (detection
+ * metadata). Exported so every artefact (share page, OG image, PDF) uses this one set (checker-ui M-4).
+ */
+export const QUANTUM_VULNERABLE_KEYS: ReadonlySet<string> = new Set(["RSA", "ECDSA", "Ed25519"]);
+/** Remediation of the tls.cert.quantum-vulnerable-key finding (also shown on shared artefacts). */
+export const CERT_QUANTUM_REMEDIATION =
+  "Track PQ certificate support (ML-DSA) in the WebPKI and plan the switch; no publicly trusted PQ certificates exist yet, so this does not lower the grade.";
 const PORT = 443;
 
 /** The tls.cert.weak-key finding body, shared by the observation and cert_key_too_small paths. */
@@ -196,8 +203,7 @@ export function gradeTls(input: TlsGradeInput): TlsGrade {
       severity: "medium",
       title: "Certificate key is breakable by a quantum computer",
       evidence: `publicKeyAlgorithm=${keyAlg} keySizeBits=${keyBits}`,
-      remediation:
-        "Track PQ certificate support (ML-DSA) in the WebPKI and plan the switch; no publicly trusted PQ certificates exist yet, so this does not lower the grade.",
+      remediation: CERT_QUANTUM_REMEDIATION,
     });
   }
   if (weakKey) {

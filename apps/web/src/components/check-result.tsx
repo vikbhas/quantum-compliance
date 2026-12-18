@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type { TlsCheckResponse } from "@quantumready/shared";
-import { ERRORS, GRADE_LABEL, REASONS, pqStatusText, scopeNoteFor } from "@/lib/check-copy";
-
-const POLL_MS = 1000;
-const MAX_POLLS = 20;
+import { ERRORS, GRADE_LABEL, NO_GRADE, REASONS, compatHintFor, pqStatusText, scopeNoteFor } from "@/lib/check-copy";
+import { NOT_FOUND_RETRY_DELAYS_MS, nextPollDelay } from "@/lib/poll-schedule";
+import { ResultActions } from "./result-actions";
 
 type State =
   | { kind: "loading" }
@@ -13,21 +12,38 @@ type State =
   | { kind: "gave_up" }
   | { kind: "result"; data: TlsCheckResponse };
 
-/** Polls the result API (1 s, max 20) and renders it. All text is React-escaped; no raw HTML. */
-export function CheckResult({ checkId }: { checkId: string }) {
+/**
+ * Polls the result API with exponential backoff (0.5, 1, 2, 4 s ..., 30 s in total; D-7),
+ * retries a 404 three times over 3 s (D-18) and renders the result. Share and PDF actions
+ * appear only for a graded result. All text is React-escaped; no raw HTML.
+ */
+export function CheckResult({
+  checkId,
+  emailEnabled = false,
+  shareEnabled = false,
+}: {
+  checkId: string;
+  emailEnabled?: boolean;
+  shareEnabled?: boolean;
+}) {
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
     let cancelled = false;
-    let polls = 0;
+    let attempt = 0;
+    let notFoundRetries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
-      polls += 1;
+      let delay: number | null = null;
       try {
         const res = await fetch(`/api/v1/tls-check/${checkId}`, { cache: "no-store" });
         if (cancelled) return;
-        if (res.status === 404) return setState({ kind: "not_found" });
-        if (res.ok) {
+        if (res.status === 404) {
+          const retry = NOT_FOUND_RETRY_DELAYS_MS[notFoundRetries];
+          if (retry === undefined) return setState({ kind: "not_found" });
+          notFoundRetries += 1;
+          delay = retry;
+        } else if (res.ok) {
           const data = (await res.json()) as TlsCheckResponse;
           if (cancelled) return;
           setState({ kind: "result", data });
@@ -36,8 +52,11 @@ export function CheckResult({ checkId }: { checkId: string }) {
       } catch {
         // transient; keep polling
       }
-      if (polls >= MAX_POLLS) return setState((s) => (s.kind === "result" && s.data.status !== "queued" && s.data.status !== "running" ? s : { kind: "gave_up" }));
-      timer = setTimeout(poll, POLL_MS);
+      delay ??= nextPollDelay(attempt++);
+      if (delay === null) {
+        return setState((s) => (s.kind === "result" && s.data.status !== "queued" && s.data.status !== "running" ? s : { kind: "gave_up" }));
+      }
+      timer = setTimeout(poll, delay);
     }
     void poll();
     return () => {
@@ -55,10 +74,11 @@ export function CheckResult({ checkId }: { checkId: string }) {
   const r = state.data;
   const tls = r.tls;
   const note = scopeNoteFor(r);
+  const hint = compatHintFor(r);
   return (
     <section aria-live="polite">
       <h2 className="text-xl font-semibold">{r.target}</h2>
-      {r.grade && (
+      {r.grade ? (
         <>
           <p className="mt-4 text-sm text-slate-600" data-testid="grade-label">
             {GRADE_LABEL}
@@ -67,6 +87,10 @@ export function CheckResult({ checkId }: { checkId: string }) {
             {r.grade}
           </p>
         </>
+      ) : (
+        <p className="mt-4 text-2xl font-semibold text-slate-600" data-testid="no-grade">
+          {NO_GRADE}
+        </p>
       )}
       {note && (
         <p className="mt-3 text-sm text-slate-600" data-testid="scope-note">
@@ -76,6 +100,11 @@ export function CheckResult({ checkId }: { checkId: string }) {
       {r.error && (
         <p className="mt-4 text-red-700" data-testid="check-error-code">
           {ERRORS[r.error]}
+        </p>
+      )}
+      {hint && (
+        <p className="mt-2 text-sm text-slate-600" data-testid="compat-hint">
+          {hint}
         </p>
       )}
       {tls && (
@@ -125,6 +154,7 @@ export function CheckResult({ checkId }: { checkId: string }) {
           ))}
         </ul>
       )}
+      {r.grade && <ResultActions checkId={r.scanId} shareEnabled={shareEnabled} emailEnabled={emailEnabled} />}
     </section>
   );
 }

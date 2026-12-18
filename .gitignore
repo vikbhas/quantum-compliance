@@ -10,6 +10,7 @@ node_modules/
 out/
 dist/
 coverage/
+coverage-int/
 *.tsbuildinfo
 next-env.d.ts
 playwright-report/
@@ -38,3 +39,7 @@ workers/tls/coverage.out
 *.p12
 *.pfx
 *.private-key.*
+
+# checker-ui dev/e2e mail outbox (holds addresses and confirm links; never commit)
+.e2e-outbox/
+.mail-outbox/

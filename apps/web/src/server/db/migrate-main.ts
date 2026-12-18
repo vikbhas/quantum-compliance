@@ -1,0 +1,39 @@
+/**
+ * `npm run db:migrate`: applies db/migrations and db/roles.sql to DATABASE_URL.
+ * Wiring only; the runner is tested in migrate.int.test.ts.
+ */
+import path from "node:path";
+import { loadMaintenanceEnv } from "@/lib/env";
+import { setExitCode } from "@/lib/runtime";
+import { jsonLog } from "../tls-check/log";
+import { migrate } from "./migrate";
+import { createDb } from "./pool";
+
+export const DB_DIR = path.resolve(__dirname, "../../../../../db");
+
+async function main() {
+  // L-7: narrow env (DATABASE_URL with the M-3 TLS rule in every NODE_ENV); no web secrets needed.
+  let env;
+  try {
+    env = loadMaintenanceEnv();
+  } catch (e) {
+    jsonLog("db_migrate", { outcome: (e as Error).message });
+    setExitCode(1);
+    return;
+  }
+  const db = createDb(env.DATABASE_URL, { max: 1 });
+  try {
+    const applied = await migrate(db, {
+      migrationsDir: path.join(DB_DIR, "migrations"),
+      rolesFile: path.join(DB_DIR, "roles.sql"),
+    });
+    jsonLog("db_migrate", { outcome: "ok", applied: applied.join(",") || "none" });
+  } catch {
+    jsonLog("db_migrate", { outcome: "failed" });
+    setExitCode(1);
+  } finally {
+    await db.end();
+  }
+}
+
+void main();

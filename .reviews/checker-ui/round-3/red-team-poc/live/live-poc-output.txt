@@ -1,0 +1,31 @@
+{"time":"2026-12-18T08:50:21.453Z","msg":"db_migrate","outcome":"ok","applied":"0001_checker_ui"}
+=== round-2 live suite, re-run
+attack failed (control held) L1 recipient cap via +tag/case: 10 requests -> [202,202,202,202,202,202,202,202,202,202]; emails to victim@corp-fixture.eu: 2 (cap 2)
+attack failed (control held) L2 marketing consent / leads: marketingConsent -> 400; v1 consent text -> 400; tables ["check_snapshots","report_requests","schema_migrations","share_links"]; email-ish columns []; old unsubscribe route -> 404
+attack failed (control held) L3 Host/X-Forwarded-Host poisoning: share 201 http://127.0.0.1:3331/g/hdLfXZUUkslML1OpaB05Ag; report 202; email link ok: true; og/twitter metas: <meta property="og:title" content="Shared TLS grade | QuantumReady"/> <meta property="og:description" content="Find quantum-vulnerable cryptography and plan your migration."/> <meta property="og:image" content="http://127.0.0.1:3331/g/hdLfXZUUkslML1OpaB05Ag/opengraph-image?c762f87a41fcfccf"/> <meta ; trailing slash 308 -> /g/hdLfXZUUkslML1OpaB05Ag
+attack failed (control held) L4 CSRF/Origin: 27 requests; 2xx: []; email sent: false
+attack failed (control held) L5 email header injection / canonicalisation tricks: statuses [400,400,400,400,400,400,400,400,400]; new outbox files 0
+attack failed (control held) L6 share-token enumeration: 125 random tokens, one client -> {"404":120,"200(rate-limited page)":5}; OG after limit 429
+attack failed (control held) [residual] L8 recipient-cap timing oracle: median capped 2.8 ms vs fresh 6.2 ms; fully separated: false
+attack failed (control held) L9 PDF active content / header injection: 200 application/pdf 2907 bytes; CD=attachment; filename="quantumready-tls-report.pdf"; forbidden=[]
+attack failed (control held) L10 OG image past expiry / after takedown: before: 200 image/png cache-control=no-store, cached 200; after share expiry: OG 404, page 404; second share created; after takedown DELETE: OG 404, page 404
+attack failed (control held) L11 OG cache poisoning: 7 header variants -> 2 distinct bodies; status:cache-control ["{}=>200:no-store","{\"host\":\"evil-fixture.eu\"}=>200:no-store","{\"accept-language\":\"de\"}=>200:no-store","{\"x-forwarded-host\":\"evil-fixture.eu\"}=>200:no-store","{\"user-agent\":\"facebookexternalhit/1.1\"}=>200:no-store","{\"rsc\":\"1\"}=>307:no-store loc=/g/PQQl2g81GjUCCiVCqCOU_w/opengraph-image?_rsc","{\"next-router-prefetch\":\"1\"}=>200:no-store"]
+attack failed (control held) L12 role guard (owner login): owner server: share 503, report 503, /g 200 unavailable-page=true
+attack failed (control held) L13 confirm frees more than the 6/7-day backstop: owner confirming every email: 6 emails delivered over 10 requests (backstop 6); running count [1,2,3,4,5,6,6,6,6,6]
+ATTACK WORKED L14 global-ceiling oracle on the recipient cap: probe status capped 202 / fresh 202; attacker 202s before first 503: capped target 300, fresh target 299
+attack failed (control held) L15 confirm-token handling: after GET with fragment and ?t=: row {"status":"pending","downloads":0}; token echoed in HTML: false; Referrer-Policy no-referrer; wrong-token answers ["404:{\"error\":\"not_found\"}"]
+
+1 new attack(s) worked
+
+=== round-3 live attacks
+control: enabled server: create 201, page 200 host shown true, OG 200 image/png
+attack failed (control held) S1 POST /shares while disabled: 30 variants -> statuses [503,308,404]; plain 503 {"error":"share_disabled"}; share rows 3 -> 3
+attack failed (control held) S2 existing token while disabled: 182 requests; statuses {"200":10,"307":28,"308":28,"404":116}; leaks []; the 200s: {"GET /g/T.rsc text/x-component bytes=5541 title=undefined":4,"HEAD /g/T.rsc text/x-component bytes=0 title=undefined":5,"GET /g/T.rsc text/x-component bytes=5462 title=undefined":1}
+attack failed (control held) S3 live/unknown token oracle while disabled: [["404|text/html; charset=utf-8|no-store|8277","404|text/html; charset=utf-8|no-store|8277"],["404|text/plain;charset=UTF-8|no-store|9","404|text/plain;charset=UTF-8|no-store|9"]]
+attack failed (control held) S4 share UI / prerendered share output: shareEnabled prop false; prerendered /g files []
+attack failed (control held) S5 Host poisoning on /privacy and share_disabled: /privacy 200, contact rendered true; cross-origin POST 503 {"error":"share_disabled"}; ACAO none
+attack failed (control held) S6 concurrent OG renders: 40 concurrent requests, 4 snapshots; images per token [1,1,1,1]; distinct images 4
+
+0 round-3 attack(s) worked
+--- unsafe-role refusals logged by :3332: 2
+--- app log lines with an address or a token (must be 0): 0

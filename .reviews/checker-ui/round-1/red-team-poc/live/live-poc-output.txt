@@ -1,0 +1,17 @@
+NOTICE:  database "qr_rt_cui" does not exist, skipping
+{"time":"2026-12-17T17:34:58.832Z","msg":"db_migrate","outcome":"ok","applied":"0001_checker_ui"}
+ATTACK WORKED L1 recipient cap via +tag: 2 clients x 5 requests -> statuses [202,202,202,202,202,202,202,202,202,202]; emails delivered to mailbox victim@corp-fixture.eu: 10 (cap is 2/7 days)
+ATTACK WORKED L2 marketing consent set by a third party: request 202; email mentions marketing: false; confirm 200 application/pdf; X-QR-Unsubscribe-Url set: true; email_leads rows: [{"consent_text_version":"2026-12-v1","consented_at":"2026-12-17T17:35:00.261Z","confirmed_at":"2026-12-17T17:35:00.271Z"}]
+attack failed (control held) L3 Host/X-Forwarded-Host poisoning: share 201 http://127.0.0.1:3301/g/oaB02PXqoRVMQGXFZlW8vQ; email link origin ok: true; og:image http://127.0.0.1:3301/g/oaB02PXqoRVMQGXFZlW8vQ/opengraph-image?f775bee5b0ed20f3; trailing-slash 308 Location /g/oaB02PXqoRVMQGXFZlW8vQ
+attack failed (control held) L4 CSRF/Origin: 28 cross-origin/simple requests; cross-origin 2xx: []; same-origin non-JSON 2xx (by design, no effect): 2; email sent: false
+attack failed (control held) L5 email header injection: statuses [400,400,400,400,400,400,400]; new outbox files 0
+attack failed (control held) L6 share-token enumeration: 125 random tokens from one client -> {"404":120,"200(rate-limited page)":5}; OG after limit 429
+attack failed (control held) L7 error-response info leak: [{"name":"bad json","status":400,"body":"{\"error\":\"invalid_request\"}"},{"name":"big body","status":400,"body":"{\"error\":\"invalid_request\"}"},{"name":"proto pollution","status":400,"body":"{\"error\":\"invalid_request\"}"},{"name":"unknown check","status":404,"body":"{\"error\":\"not_found\"}"},{"name":"db down: share","status":503,"body":"{\"error\":\"busy\"}"},{"name":"db down: report","status":503,"body":"{\"error\":\"busy\"}"},{"name":"db down: confirm","status":503,"body":"{\"error\":\"busy\"}"},{"name":"GET http://127.0.0.1:3301/api/v1/shares","status":405,"body":""},{"name":"GET http://127.0.0.1:3301/g/%00","status":404,"body":""},{"name":"GET http://127.0.0.1:3301/g/A…","status":404,"body":""},{"name":"GET http://127.0.0.1:3301/g/..%2f..%2fetc%2fpasswd","status":404,"body":""},{"name":"GET http://127.0.0.1:3302/g/A…","status":200,"body":""},{"name":"GET http://127.0.0.1:3302/g/A…/opengraph-image","status":503,"body":""}]
+ATTACK WORKED L8 recipient-cap timing oracle: median capped 1.8 ms vs fresh 3.3 ms; distributions fully separated: true
+attack failed (control held) L9 PDF active content / header injection: 200 application/pdf 2501 bytes, %PDF=true, CD=attachment; filename="quantumready-tls-report.pdf", csp=default-src 'none'; frame-ancestors 'none', forbidden=[]
+
+3 attack(s) worked
+--- app log lines mentioning email/token (must be none):
+0
+./run-live.sh: line 18: 95364 Terminated: 15          ( cd "$web" && env "${common[@]}" NEXT_PUBLIC_APP_URL="http://127.0.0.1:$P1" DATABASE_URL="$DATABASE_URL" npx next start -H 127.0.0.1 -p $P1 > "$logs/app1.log" 2>&1 )
+./run-live.sh: line 18: 95365 Terminated: 15          ( cd "$web" && env "${common[@]}" NEXT_PUBLIC_APP_URL="http://127.0.0.1:$P2" DATABASE_URL="postgres://qr_e2e@127.0.0.1:5999/$DB" npx next start -H 127.0.0.1 -p $P2 > "$logs/app2.log" 2>&1 )

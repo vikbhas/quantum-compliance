@@ -1,0 +1,187 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (../../.reviews/checker-ui/round-1/red-team-poc/web/vitest.config.mts:4:26). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/viky/Desktop/QuantumReady/.reviews/checker-ui/round-1/red-team-poc/web
+
+ × redteam.test.ts > RT-1 D1: per-recipient cap (2 sends / 7 days) vs sub-addressing > one mailbox must not receive more than 2 confirmation emails in 7 days 21ms
+   → emails delivered to victim@corp-fixture.eu: expected 15 to be less than or equal to 2
+ × redteam.test.ts > RT-2 D1: the 7-day recipient window is a fixed calendar bucket > one address must not receive more than 2 emails within any 7-day span 2ms
+   → emails within 2 minutes: expected 4 to be less than or equal to 2
+ × redteam.test.ts > RT-3 D1: recipient-cap griefing (third party silently blocks a victim for 7 days) > the real owner must still get an email after a stranger spent the recipient cap 3ms
+   → emails to the real owner: expected +0 to be 1 // Object.is equality
+ × redteam.test.ts > RT-4 DOI: marketing consent can be set by a third party and 'confirmed' by a PDF click > a lead must not be created unless the confirmation step showed the marketing consent 23ms
+   → lead stored with DOI 'proof' for a consent the victim never saw: expected true to be false // Object.is equality
+ × redteam.test.ts > RT-5 D2: global 300/day email ceiling is exhaustible by one actor > one IPv6 /56 (256 /64 client identities) must not be able to switch the gate off for everyone 51ms
+   → legitimate user after one actor's flood: expected 503 to be 202 // Object.is equality
+ × redteam.test.ts > RT-6 D1 'no oracle' claim: once the global cap is reached, 202 vs 503 reveals capped recipients > a capped and an uncapped recipient must get the same answer 44ms
+   → capped recipient: expected 202 to be 503 // Object.is equality
+ × redteam.test.ts > RT-7 GDPR Art. 7(3): unsubscribe shares the confirm bucket > a user must still be able to unsubscribe after 30 confirm attempts from the same network 3ms
+   → unsubscribe after confirm traffic from the same client: expected 429 to be 204 // Object.is equality
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu\r\nBcc: v@corp-fixture.eu" 1ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu\nBcc: v@corp-fixture.eu" 1ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu%0d%0aBcc:v@corp-fixture.eu" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu Bcc: v@corp-fixture.eu" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.euBcc: v@corp-fixture.eu" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu\u0000" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "\"a\r\nb\"@corp-fixture.eu" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "A <a@corp-fixture.eu>" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu, v@corp-fixture.eu" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu;v@corp-fixture.eu" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@[127.0.0.1]" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@localhost" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@metadata.google.internal" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@10.0.0.1" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "a@corp-fixture.eu\tBcc:x" 0ms
+ ✓ redteam.test.ts > RT-8 T1: header injection in the email address > 400 and no email for "=?utf-8?b?QmNjOg==?=@corp-fixture.eu" 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin null is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin "null" is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin "https://quantumready.example.eu.evil-fixture.eu" is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin "https://quantumready.example.eu:443" is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin "HTTPS://QUANTUMREADY.EXAMPLE.EU" is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin "https://quantumready.example.eu/" is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin "http://quantumready.example.eu" is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > Origin "https://evil-fixture.eu" is refused on every POST 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > simple-request content type text/plain is refused 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > simple-request content type application/x-www-form-urlencoded is refused 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > simple-request content type multipart/form-data; boundary=x is refused 0ms
+ ✓ redteam.test.ts > RT-9 T5: CSRF / Origin bypass > simple-request content type application/json-patch+json is refused 0ms
+ ✓ redteam.test.ts > RT-10 T6: link poisoning via Host / X-Forwarded-Host > share and confirm URLs ignore every request header 1ms
+ ✓ redteam.test.ts > RT-10 T6: link poisoning via Host / X-Forwarded-Host > URL builders refuse a poisoned APP_ORIGIN and non-token input 1ms
+ ✓ redteam.test.ts > RT-11 T2/T3: XSS / PDF / OG injection through snapshot fields > a snapshot with host "<script>alert(1)</script>.eu" never reaches a renderer 1ms
+ ✓ redteam.test.ts > RT-11 T2/T3: XSS / PDF / OG injection through snapshot fields > a snapshot with host "a.eu) Tj /URI (javascript:x" never reaches a renderer 1ms
+ ✓ redteam.test.ts > RT-11 T2/T3: XSS / PDF / OG injection through snapshot fields > a snapshot with host "a.eu\n(BT)" never reaches a renderer 1ms
+ ✓ redteam.test.ts > RT-11 T2/T3: XSS / PDF / OG injection through snapshot fields > a snapshot with host "xn--80ak6aa92e.com/<img>" never reaches a renderer 1ms
+ ✓ redteam.test.ts > RT-11 T2/T3: XSS / PDF / OG injection through snapshot fields > a snapshot with host "a.eu‮" never reaches a renderer 1ms
+ ✓ redteam.test.ts > RT-11 T2/T3: XSS / PDF / OG injection through snapshot fields > the PDF has no active content and only enum text plus the host 4ms
+ ✓ redteam.test.ts > RT-12 S1: share-token enumeration > lookups are capped at 120/min/client and every miss looks the same 4ms
+ ✓ redteam.test.ts > RT-12 S1: share-token enumeration > 128-bit tokens: expected guesses to hit one of 1e6 live links at 120/min exceed 1e19 years 0ms
+ ✓ redteam.test.ts > RT-13 S2: confirm token guessing / replay > unknown, malformed and exhausted tokens answer the same 404; no 6th download 11ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  redteam.test.ts > RT-1 D1: per-recipient cap (2 sends / 7 days) vs sub-addressing > one mailbox must not receive more than 2 confirmation emails in 7 days
+AssertionError: emails delivered to victim@corp-fixture.eu: expected 15 to be less than or equal to 2
+ ❯ redteam.test.ts:91:75
+     89|     }
+     90|     const toVictim = mail.sent.filter((m) => mailbox(m.to) === "victim…
+     91|     expect(toVictim.length, "emails delivered to victim@corp-fixture.e…
+       |                                                                           ^
+     92|   });
+     93| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  redteam.test.ts > RT-2 D1: the 7-day recipient window is a fixed calendar bucket > one address must not receive more than 2 emails within any 7-day span
+AssertionError: emails within 2 minutes: expected 4 to be less than or equal to 2
+ ❯ redteam.test.ts:107:106
+    105|     await handleReportRequest(post("/api/v1/report-requests", report("…
+    106|     await handleReportRequest(post("/api/v1/report-requests", report("…
+    107|     expect(mail.sent.filter((m) => m.to === "victim@corp-fixture.eu").…
+       |                                                                                                          ^
+    108|   });
+    109| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  redteam.test.ts > RT-3 D1: recipient-cap griefing (third party silently blocks a victim for 7 days) > the real owner must still get an email after a stranger spent the recipient cap
+AssertionError: emails to the real owner: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ redteam.test.ts:120:67
+    118|     const res = await handleReportRequest(post("/api/v1/report-request…
+    119|     expect(res.status).toBe(202); // the UI says "Check your inbox"
+    120|     expect(mail.sent.length - before, "emails to the real owner").toBe…
+       |                                                                   ^
+    121|   });
+    122| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  redteam.test.ts > RT-4 DOI: marketing consent can be set by a third party and 'confirmed' by a PDF click > a lead must not be created unless the confirmation step showed the marketing consent
+AssertionError: lead stored with DOI 'proof' for a consent the victim never saw: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam.test.ts:138:114
+    136|     const leadCreated = stores.state.leads.has("victim@corp-fixture.eu…
+    137|     // Secure: either the DOI email/confirm step names the marketing c…
+    138|     expect(leadCreated && !mentionsMarketing, "lead stored with DOI 'p…
+       |                                                                                                                  ^
+    139|   });
+    140| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  redteam.test.ts > RT-5 D2: global 300/day email ceiling is exhaustible by one actor > one IPv6 /56 (256 /64 client identities) must not be able to switch the gate off for everyone
+AssertionError: legitimate user after one actor's flood: expected 503 to be 202 // Object.is equality
+
+- Expected
++ Received
+
+- 202
++ 503
+
+ ❯ redteam.test.ts:154:70
+    152|     }
+    153|     const victim = await handleReportRequest(post("/api/v1/report-requ…
+    154|     expect(victim.status, "legitimate user after one actor's flood").t…
+       |                                                                      ^
+    155|   });
+    156| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  redteam.test.ts > RT-6 D1 'no oracle' claim: once the global cap is reached, 202 vs 503 reveals capped recipients > a capped and an uncapped recipient must get the same answer
+AssertionError: capped recipient: expected 202 to be 503 // Object.is equality
+
+- Expected
++ Received
+
+- 503
++ 202
+
+ ❯ redteam.test.ts:173:52
+    171|     const probeCapped = await handleReportRequest(post("/api/v1/report…
+    172|     const probeFresh = await handleReportRequest(post("/api/v1/report-…
+    173|     expect(probeCapped.status, "capped recipient").toBe(probeFresh.sta…
+       |                                                    ^
+    174|   });
+    175| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  redteam.test.ts > RT-7 GDPR Art. 7(3): unsubscribe shares the confirm bucket > a user must still be able to unsubscribe after 30 confirm attempts from the same network
+AssertionError: unsubscribe after confirm traffic from the same client: expected 429 to be 204 // Object.is equality
+
+- Expected
++ Received
+
+- 204
++ 429
+
+ ❯ redteam.test.ts:184:82
+    182|     }
+    183|     const res = await handleUnsubscribe(post("/api/v1/leads/unsubscrib…
+    184|     expect(res.status, "unsubscribe after confirm traffic from the sam…
+       |                                                                                  ^
+    185|   });
+    186| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  7 failed | 39 passed (46)
+   Start at  18:35:08
+   Duration  404ms (tests 55%, import 35%, transform 9%, worker 1%)
+

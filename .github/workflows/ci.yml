@@ -21,9 +21,25 @@ env:
 
 jobs:
   web:
-    name: Lint, typecheck, unit tests
+    name: Lint, typecheck, unit tests, Postgres integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # checker-ui: `npm run test:int` creates and drops one database per test file, so it needs a
+    # superuser. Loopback only, trust auth (no password exists to leak). Official image by digest.
+    services:
+      postgres:
+        image: postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+      # checker-ui round 2: the P-RCPT send-ledger Lua script is integration-tested against Redis.
+      redis:
+        image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports: ["127.0.0.1:6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -33,19 +49,34 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:int
+        env:
+          DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+          REDIS_URL: redis://127.0.0.1:6379
 
   e2e:
-    name: E2E (Playwright + Redis + qr_e2e Go worker)
+    name: E2E (Playwright + Redis + Postgres + qr_e2e Go worker)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # tls-checker: BullMQ queue, rate limits and results live in Redis. Bound to loopback only.
     # TODO(ci-maintenance): pin this image by digest like the semgrep image.
     services:
       redis:
-        image: redis:7.4-alpine
+        image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports: ["127.0.0.1:6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      # checker-ui: share links and report requests. Loopback only, trust auth, empty DB. The app
+      # connects as qr_e2e_web (member of qr_web, created by global-setup) so the L-5 role guard passes.
+      postgres:
+        image: postgres:17.11-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+        env:
+          POSTGRES_USER: qr_e2e
+          POSTGRES_DB: qr_e2e
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qr_e2e" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -58,6 +89,10 @@ jobs:
           cache-dependency-path: workers/tls/go.mod
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
+      - name: Migrate the e2e database (global-setup re-checks and truncates)
+        run: npm run db:migrate -w @quantumready/web
+        env:
+          DATABASE_URL: postgres://qr_e2e@127.0.0.1:5432/qr_e2e
       - run: npm run e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

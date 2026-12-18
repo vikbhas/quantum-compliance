@@ -1,6 +1,6 @@
 import { GradeReasonSchema, TlsErrorCodeSchema, type TlsObservation } from "@quantumready/shared";
 import { describe, expect, it } from "vitest";
-import { ERRORS, GRADE_LABEL, REASONS, pqStatusText, scopeNote, scopeNoteFor } from "./check-copy";
+import { COMPAT_HINT, ERRORS, GRADE_LABEL, NO_GRADE, REASONS, compatHintFor, pqStatusText, scopeNote, scopeNoteFor } from "./check-copy";
 
 const tls = (kexGroup: TlsObservation["kexGroup"], kexGroupId = 0) => ({ kexGroup, kexGroupId });
 
@@ -77,9 +77,9 @@ describe("result page copy (round 2, fix 4)", () => {
 });
 
 describe("result page copy (round 3)", () => {
-  it("DA-tls-checker-9: handshake_aborted says no grade and names the possible causes", () => {
+  it("DA-tls-checker-9 / D-31: handshake_aborted says no grade, names the causes and does not promise a retry helps", () => {
     expect(ERRORS.handshake_aborted).toBe(
-      "The TLS handshake did not complete: the server aborted it, the connection dropped, or a standard client could not handle the server's certificate or messages. No grade was given; please try again later.",
+      "The TLS handshake did not complete: the server aborted it, the connection dropped, or a standard client could not handle the server's certificate or messages. No grade was given. If this happens again, the server's TLS setup is likely incompatible with standard clients.",
     );
   });
 
@@ -113,5 +113,32 @@ describe("result page copy (round 4)", () => {
       "The server's certificate uses an RSA key smaller than 1024 bits, which standard clients refuse.",
     );
     expect(ERRORS.cert_key_too_small).not.toMatch(/try again/);
+  });
+});
+
+describe("checker-ui copy (D-24, D-25, D-31)", () => {
+  it("D-31: no error copy for a deterministic failure promises that a retry helps", () => {
+    for (const code of ["handshake_aborted", "no_common_params", "cert_key_too_small", "not_tls"] as const) {
+      expect(ERRORS[code]).not.toMatch(/try again|retry/i);
+    }
+  });
+
+  it("D-25: the compatibility hint lists the algorithms standard clients do not support", () => {
+    for (const word of ["Brainpool", "SHA-1", "Ed448", "P-224", "DHE", "CCM", "RSA-512 on TLS 1.3", "RSA-PSS"]) {
+      expect(COMPAT_HINT).toContain(word);
+    }
+    expect(COMPAT_HINT).toMatch(/like browsers/i);
+  });
+
+  it("D-25: the hint is shown only for no_common_params and handshake_aborted", () => {
+    expect(compatHintFor({ error: "no_common_params" })).toBe(COMPAT_HINT);
+    expect(compatHintFor({ error: "handshake_aborted" })).toBe(COMPAT_HINT);
+    for (const error of ["dns_failed", "timeout", "not_tls", "cert_key_too_small", undefined] as const) {
+      expect(compatHintFor({ error })).toBeNull();
+    }
+  });
+
+  it("D-24: an ungraded result says so", () => {
+    expect(NO_GRADE).toBe("No grade");
   });
 });

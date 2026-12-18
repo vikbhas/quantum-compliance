@@ -21,10 +21,11 @@
     "audit": "npm audit --audit-level=high",
     "semgrep": "./scripts/semgrep.sh",
     "secrets": "gitleaks git --no-banner --redact",
-    "dod": "npm run lint && npm run typecheck && npm test && npm run e2e && npm run go:vet && npm run go:test && npm run go:coverage && npm run go:e2e-check && npm run go:integration && npm run audit && npm run go:vulncheck && npm run semgrep && npm run secrets && npm run dod:committable",
+    "dod": "npm run lint && npm run typecheck && npm test && npm run test:int && npm run e2e && npm run go:vet && npm run go:test && npm run go:coverage && npm run go:e2e-check && npm run go:integration && npm run audit && npm run go:vulncheck && npm run semgrep && npm run secrets && npm run dod:committable",
     "go:coverage": "cd workers/tls && ./coverage-gate.sh 90",
     "dod:committable": "./scripts/dod-committable.sh",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "git config core.hooksPath .githooks || true",
+    "test:int": "npm run test:int -w @quantumready/web"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

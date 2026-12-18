@@ -1,0 +1,64 @@
+{
+  "scanId": "0b8f4f3e-1c2d-4e5f-9a0b-0000000000b1",
+  "kind": "tls-public",
+  "status": "completed",
+  "target": "classical.example.com",
+  "startedAt": "2026-12-14T12:00:00.000Z",
+  "finishedAt": "2026-12-14T12:00:02.000Z",
+  "grade": "B",
+  "findings": [
+    {
+      "id": "tls.kex.classical-only",
+      "ruleId": "tls.kex.classical-only",
+      "source": "tls",
+      "algorithm": "X25519",
+      "quantumRisk": "vulnerable",
+      "severity": "high",
+      "title": "Key exchange is not quantum-safe (harvest now, decrypt later)",
+      "location": {
+        "kind": "endpoint",
+        "host": "classical.example.com",
+        "port": 443
+      },
+      "evidence": "tlsVersion=1.3 kexGroup=X25519",
+      "remediation": "Enable the hybrid X25519MLKEM768 key exchange group (TLS 1.3) on the server or CDN, e.g. OpenSSL 3.5+, BoringSSL, Go 1.24+, nginx/Caddy with a PQ-capable TLS library."
+    },
+    {
+      "id": "tls.cert.quantum-vulnerable-key",
+      "ruleId": "tls.cert.quantum-vulnerable-key",
+      "source": "tls",
+      "algorithm": "RSA",
+      "keySizeBits": 2048,
+      "quantumRisk": "vulnerable",
+      "severity": "medium",
+      "title": "Certificate key is breakable by a quantum computer",
+      "location": {
+        "kind": "endpoint",
+        "host": "classical.example.com",
+        "port": 443
+      },
+      "evidence": "publicKeyAlgorithm=RSA keySizeBits=2048",
+      "remediation": "Track PQ certificate support (ML-DSA) in the WebPKI and plan the switch; no publicly trusted PQ certificates exist yet, so this does not lower the grade."
+    }
+  ],
+  "tls": {
+    "tlsVersion": "1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "kexGroup": "X25519",
+    "kexGroupId": 29,
+    "x25519mlkem768": false,
+    "cert": {
+      "publicKeyAlgorithm": "RSA",
+      "keySizeBits": 2048,
+      "signatureAlgorithm": "SHA256-RSA",
+      "notBefore": "2026-11-01T00:00:00Z",
+      "notAfter": "2027-02-01T00:00:00Z",
+      "chainValid": true,
+      "hostnameMatch": true
+    },
+    "resolvedFamily": "ipv4"
+  },
+  "gradeReasons": [
+    "classical_kex"
+  ]
+}

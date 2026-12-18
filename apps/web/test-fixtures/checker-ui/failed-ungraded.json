@@ -1,0 +1,11 @@
+{
+  "scanId": "0b8f4f3e-1c2d-4e5f-9a0b-0000000000e1",
+  "kind": "tls-public",
+  "status": "failed",
+  "target": "aborted.example.com",
+  "startedAt": "2026-12-14T12:00:00.000Z",
+  "finishedAt": "2026-12-14T12:00:02.000Z",
+  "findings": [],
+  "error": "handshake_aborted",
+  "gradeReasons": []
+}

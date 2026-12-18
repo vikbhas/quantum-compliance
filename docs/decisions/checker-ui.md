@@ -1,0 +1,182 @@
+# Decisions: checker-ui (judge rulings for human audit)
+
+Source: `.reviews/checker-ui/round-1/verdict.md` (judge, 2026-12-17). CLAUDE.md DoD 5 requires that every finding
+ruled a false positive, and every HIGH/CRITICAL finding that was not accepted at its original severity, is recorded
+here with the reason. Round 1 had **no HIGH or CRITICAL finding** and **no finding rejected as a false positive**.
+This file also records the scope decision, severity changes and deferrals, so a human can audit them.
+
+## Scope decision: marketing consent and leads are removed from checker-ui
+
+- Findings: SEC-checker-ui-1, RED-checker-ui-1 (MEDIUM, accepted). Closed by the removal: SEC-checker-ui-6,
+  DA-checker-ui-3, DA-checker-ui-4, DA-checker-ui-5 (partly), DA-checker-ui-10, DA-checker-ui-11, RED-checker-ui-7.
+- Ruling: remove the marketing checkbox, `email_leads`, the unsubscribe API and page from this feature. Do not
+  fix them in place.
+- Why:
+  - Anyone can set `marketingConsent: true` for someone else's address. The confirmation email and the confirm page
+    never mention marketing. The stored "DOI proof" therefore shows a PDF download, not consent by the mailbox owner
+    (Art. 7(1) GDPR; BGH I ZR 164/09 requires that the confirmation relates to the consent). Reproduced (RT-4, live L2).
+  - Plan §1 puts sending marketing email out of scope. Collecting consent now means storing addresses for
+    12 months with no processing that uses them (Art. 5(1)(b)/(c)).
+  - The current schema cannot keep earlier unsubscribe links working (one token hash per lead) or keep the consent
+    history (the upsert overwrites it), and the withdrawal UI is English only.
+- Conditions before marketing consent may return (follow-up feature `marketing-consent`):
+  1. A separate fixed-text marketing DOI email, or a confirm step that shows the versioned marketing wording. The lead
+     is created only by an explicit, unticked "subscribe" act by the mailbox owner (RED-1 fix (a)+(b)).
+  2. Consent events are appended (version, consented_at, confirmed_at, text shown). They are never overwritten (DA-4).
+  3. An unsubscribe token per email stays valid for the lead's life: a child token table or a stateless HMAC token (DA-3).
+  4. Unsubscribe has its own rate-limit bucket with a high ceiling (RED-7).
+  5. Withdrawal and consent UI are in the consent language (DA-10). The lead is never committed before the user receives a
+     working response with the withdrawal link (DA-11).
+  6. Lead retention, the purpose and the legal basis are in `/privacy` and ADR, with legal review.
+
+## Severity changes (not rejections)
+
+| ID | Original | Final | Reason |
+| --- | --- | --- | --- |
+| TE-checker-ui-1 | MEDIUM | LOW | A constant factor of 2 around a public boundary, not a bypass. Fixed anyway by policy P-RCPT. |
+| TE-checker-ui-3 | MEDIUM | LOW | Needs the global ceiling or a transport failure, and neither can happen in a deployable config today. Fixed anyway (reorder). |
+| SEC-checker-ui-2 (`+tag` half) | LOW | MEDIUM (merged with TE-2/RED-2) | Most providers deliver `+tag` to the base mailbox, so the stated per-recipient bound did not exist. |
+| SEC-checker-ui-3 | LOW | MEDIUM (merged with TE-4) | pg's own deprecation warning tells operators to use `uselibpqcompat=true&sslmode=require`, which disables certificate checks and passed env.ts. The judge confirmed the warning text. |
+| RED-checker-ui-3 | MEDIUM | LOW, deferred | No deployable config can send mail: env.ts allows only `MAIL_TRANSPORT=disabled` on an https production origin, and the handler returns 503 before any limiter. The control depends on the provider. Hard launch gate G-2. |
+| RED-checker-ui-6 | LOW | INFO | The status-code oracle needs the global ceiling spent first, and the reorder in P-RCPT removes it. The timing half was measured on loopback only. |
+| TE-checker-ui-6 | LOW | INFO, deferred | The gate is hidden in production. Launch gate G-6. |
+| TE-checker-ui-7 | LOW | INFO, deferred | Throttling works, `noindex`/`no-store` are set, and the OG route returns 429/503. Only the page status code differs. Documented in ADR 0003. |
+
+## Rejected fix proposals
+
+- RED-checker-ui-3 fix (b) ("clients with no confirmed request get 503 once unconfirmed sends pass a threshold"):
+  rejected. `clientKey()` rotates daily, so "has confirmed before" cannot be remembered without a stable client identifier,
+  which ADR 0001 forbids.
+- SEC-checker-ui-5 "consider `FORCE ROW LEVEL SECURITY`": rejected. The owner has no policy, so the owner-run Art. 17 runbook
+  and any owner maintenance would delete 0 rows without any error. The runtime role check (fix L-5) is used instead.
+
+## Recipient-cap policy P-RCPT (decided here, not per finding)
+
+TE-2/RED-2/SEC-2a want a stricter key. RED-5/DA-2 need a looser cap for real owners. The policy does both: a canonical key
+(lowercase, local part cut at the first `+`); a sliding 7-day window; at most 2 **unconfirmed** sends per key; a
+confirmed request stops counting; a backstop of 6 sends in total per key per 7 days; the global ceiling is checked before any
+recipient state; counters are committed only after a successful send.
+Residual risk accepted (RED-checker-ui-5, LOW): a stranger who spends the 2 unconfirmed slots delays the owner's own
+request. The owner received those 2 emails, and confirming either one frees a slot. The `sent` copy tells users to check an
+earlier email. Revisit if support sees complaints once mail is live.
+
+## Launch gates: preconditions for enabling `MAIL_TRANSPORT` in production (feature `email-provider`)
+
+ADR 0003 must carry this list. The `email-provider` feature may not set any transport other than `disabled` in production until
+each item is done, or a judge has ruled on it again.
+
+| Gate | Source | Condition |
+| --- | --- | --- |
+| G-1 | TE-2/RED-2/SEC-2 (residual) | A per-recipient-**domain** cap, and a decision on provider-specific canonicalisation (Gmail dots, `-tag` delimiters). |
+| G-2 | SEC-4/RED-3 | Aggregate daily report-request buckets per IPv6 /48 and IPv4 /24; an operator alert at 50% of the global ceiling; a decision on CAPTCHA or proof-of-work. |
+| G-3 | RED-6 (timing half) | The capped and uncapped 202 paths do the same work (for example both enqueue a BullMQ job, and the job drops capped recipients). |
+| G-4 | TE-11 | The logger uses an allowlist of keys before any provider, bounce or webhook logging is added. |
+| G-5 | DA-7 (second half) | The retention sweep publishes a "last successful sweep" heartbeat that monitoring alerts on. |
+| G-6 | TE-6 | `EmailSchema` accepts punycode TLDs that `HostSchema` accepts. |
+
+## Other deferrals
+
+- G-7 (DA-checker-ui-8, second half, LOW): add a coarser (/48) bucket for `/g/*` and OG views, or an edge rate limit. Deferred to
+  the follow-up `edge-rate-limits`. Condition: it must be done before the public launch of share links. The in-process
+  font load and PNG cache (fix L-3) are required in this feature.
+- Per-client report bucket stays a UTC-day bucket (part of R1-WINDOW, LOW), because `clientKey()` rotates at the same boundary.
+  Documented in ADR 0003. No follow-up is needed unless the client key changes.
+
+## Round 2 (judge, 2026-12-17; source `.reviews/checker-ui/round-2/verdict.md`)
+
+Round 2 had **no HIGH or CRITICAL finding**, so no HIGH/CRITICAL finding was rejected. Decision: FIX-AND-REREVIEW
+(`dod:committable` fails, and DA-checker-ui-r2-1 MEDIUM is open).
+
+### False positives (recorded for audit)
+
+| Finding | Ruling | Reason |
+| --- | --- | --- |
+| gitleaks `generic-api-key` on `apps/web/test-fixtures/checker-ui/pdf-golden-a.en.txt:6` (value `X25519MLKEM768`), SEC-checker-ui-r2-5 | FALSE POSITIVE. The `.gitleaks.toml` allowlist entry `regexTarget = "secret"`, `regexes = ['''^X25519MLKEM768$''']` is accepted as is | `X25519MLKEM768` is the public IANA TLS supported-groups name for the hybrid ML-KEM key exchange, not a credential. The judge verified with gitleaks 8.30.1 on a scratch corpus: the bare value is suppressed, but a token on the same line, a secret that starts with `X25519MLKEM768`, and `SecP256r1MLKEM768` are still reported. Condition: one anchored exact value per entry; never a pattern such as `MLKEM`. A shape test is required (fix F-12). |
+| gitleaks `generic-api-key` x3 on `.reviews/checker-ui/round-2/security-auditor.md:52,54,55` (JUDGE-r2-1) | FALSE POSITIVE in substance, but **not** allowlisted: the literals must be replaced (fix F-0) | They are synthetic strings the security auditor typed to test the allowlist. The `dod:committable` gate must pass on the committable tree, and allowlisting review artefacts would hide a real leak pasted into a future report. |
+
+### Severity changes (not rejections)
+
+| ID | Original | Final | Reason |
+| --- | --- | --- | --- |
+| TE-checker-ui-r2-4, SEC-checker-ui-r2-5a | INFO | LOW (merged with RED-checker-ui-r2-1) | The NOINHERIT owner membership (SET ROLE to the owner) defeats the guard's own stated purpose. Exploitation needs a second bug, so not MEDIUM. |
+| TE-checker-ui-r2-3 | LOW | INFO | About 16 ms per render; unfurlers cache. Fixed anyway (F-8). |
+| SEC-checker-ui-r2-3 | LOW | INFO | An INVOKER function called by `anon` reaches nothing; only a future SECURITY DEFINER function is dangerous. Fixed anyway (F-6). |
+
+### Correction of a round-1 statement
+
+Round-1 M-1(c) said the confirmation email sentence "we will not email you again" was "true again once leads are gone".
+It was not: P-RCPT allows a second unconfirmed email, and M-1(e) made "we delete your address after 48 hours" false.
+Accepted as SEC-checker-ui-r2-1 / DA-checker-ui-r2-3 (fix F-3).
+
+### Share links: launch gate enforced in code (DA-checker-ui-r2-1, MEDIUM, accepted)
+
+The round-1 condition on G-7 ("before the public launch of share links") was enforced in prose only, and the `/privacy`
+contact was the undeliverable placeholder `privacy@quantumready.invalid`. Fix F-1: `SHARE_LINKS` (default `disabled` in
+production) and a required, validated `PRIVACY_CONTACT_EMAIL`. Preconditions for `SHARE_LINKS=enabled` in production:
+
+| Gate | Source | Condition |
+| --- | --- | --- |
+| G-7 | DA-checker-ui-8 (round 1) | A coarser (/48) bucket for `/g/*` and OG views, or an edge rate limit. |
+| G-9 | DA-checker-ui-r2-2 (LOW, deferred here) | A durable per-host takedown opt-out (table with `-- retention:`), checked by share creation and by `/g` + OG lookups; runbook inserts the row. |
+| G-10 | DA-checker-ui-r2-1 | Legal review of `/privacy` (the "Draft" banner is removed by that review, not by a builder). |
+
+The judge did not waive G-7. Waiving it, or launching share links before G-7/G-9/G-10, is a product decision for the user.
+If the user makes it, it is recorded here in the user's name with the reason.
+
+### Mail launch gates: additions and amendments (preconditions for `MAIL_TRANSPORT` other than `disabled`)
+
+| Gate | Source | Condition |
+| --- | --- | --- |
+| G-8 (new) | TE-checker-ui-r2-1, SEC-checker-ui-r2-2 (LOW); RED-checker-ui-r2-3, DA-checker-ui-r2-5 (INFO) | No DB transaction or pooled connection is held across network I/O to the provider (commit the row first or enqueue after commit; this reopens round-1 TE-3 "no orphan row" and ADR §3, decide both together). The transport has a hard timeout. `idle_in_transaction_session_timeout` is set for `qr_web`. A send counts as sent unless the provider definitively rejected it: ambiguous failures (timeout after accept) keep the reservation, and every delivered email has a row its link can confirm. A commit failure after a send must not leave an unfreeable slot. Startup check: Redis >= 7.0, single shard (TE-checker-ui-r2-8). The TE proof `tests/adversarial/round-2/report-store.int.test.ts` becomes the regression test. |
+| G-1 (amended) | TE-checker-ui-r2-7 (INFO) | The canonicalisation decision also covers a local part that starts with `+`. |
+| G-3 (amended) | RED-checker-ui-r2-2 (LOW) | Global-ceiling consumption must not depend on the recipient's cap state (ledger-contract test: global count after a capped request equals the count after a fresh one). Whether that unit means "emails" or "requests" is decided with the provider quota. |
+| G-4 (amended) | SEC-checker-ui-r2-4 (INFO) | Before any `report_request_*` line is written in production: `/privacy` names the logged pseudonymous recipient code (14 days), or `checkId` is dropped from those lines. |
+
+### Other
+
+- SEC-checker-ui-r2-5 CODEOWNERS for `.gitleaks.toml`, `.semgrepignore`, `scripts/semgrep.sh`: DEFERRED to the repository owner
+  (governance, not this feature).
+
+## Round 3 (judge, 2026-12-18; source `.reviews/checker-ui/round-3/verdict.md`)
+
+Decision: **SHIP** for merging the reviewed tree. No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. SHIP does not approve a public
+deployment, `SHARE_LINKS=enabled` or mail. Seven fixes were accepted as non-blocking (J-1 to J-7 in the verdict), each with a deadline.
+
+### Rejected
+
+| Finding | Ruling | Reason |
+| --- | --- | --- |
+| TE-checker-ui-r3-6, RED-checker-ui-r3-5 (INFO): `/check` has no "not determined" line for an unknown certificate key | REJECTED | Not reachable with the current worker. Go 1.27.5 refuses a leaf with an unknown key algorithm on TLS 1.2 and 1.3 before `VerifyConnection` runs (judge probe). Revisit if the worker's TLS stack or Go version starts to accept other key types. |
+| RED-checker-ui-r3-2, part (INFO): column-level REFERENCES, and INSERT/UPDATE on `schema_migrations`, pass the role guard | REJECTED as a required fix | The behaviour is real. The first gives no data access. The second needs an explicit grant that nothing in the repository makes. |
+
+### Rejected fix proposals
+
+- SEC-checker-ui-r3-3, second option (expire confirmed requests at `created_at + 7 days`): breaks the documented "7 days after confirmation". The copy changes instead.
+- SEC-checker-ui-r3-2 / RED-checker-ui-r3-1 fix (check each reachable role only for superuser, BYPASSRLS and excess privileges): still accepts server-program
+  membership, the database owner and a superuser with a default role. A membership allowlist on `session_user` is used (J-1).
+- SEC-checker-ui-r3-4 undo (`GRANT EXECUTE ... TO PUBLIC` as a default): the next `db:migrate` reverses it. Grant per function instead.
+
+### Severity changes
+
+| ID | Original | Final | Reason |
+| --- | --- | --- | --- |
+| TE-checker-ui-r3-2 | LOW | INFO | No migration contains SQL that the lint misses. Due before migration 0002. |
+| TE-checker-ui-r3-4 | LOW | INFO | Conditional wording; no data effect. |
+| TE-checker-ui-r3-5 | LOW | INFO | Synthetic input only; the affected surfaces are off in production. |
+
+### Plan change request 12: confirmed
+
+The global `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC` is correct. The per-schema form in the round-2 verdict has no effect (checked on PostgreSQL 17.11).
+
+### Correction of a round-2 statement
+
+Fix F-3 told the builder to write "up to 7 days". The real maximum is 8 days: 24 h to confirm plus 7 days after confirmation (judge measured 191.98 h). Corrected by J-3.
+
+### New gates
+
+| Gate | Source | Owner | Condition |
+| --- | --- | --- | --- |
+| G-11 | DA-checker-ui-r3-2 (LOW, deferred) | user | Before the first public deployment, including the free checker alone: `/privacy` names the controller and its contact details, states the legal basis for the free check and covers data-subject rights including complaint to a supervisory authority, and has had legal review. A test message to `PRIVACY_CONTACT_EMAIL` arrives. No builder or judge writes this text. |
+| G-12 | TE-checker-ui-r3-5, RED-checker-ui-r3-4 (INFO, deferred) | builder | Before `SHARE_LINKS=enabled` or any mail transport in production: an ML-DSA leaf key no longer removes the certificate line from the OG image, `/g` or PDF; the line says that the issuer chain was not assessed, unless the whole chain is reported. |
+
+No waiver has been recorded for any gate.

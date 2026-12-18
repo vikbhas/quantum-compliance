@@ -22,7 +22,7 @@ scripts/           Shared scripts (semgrep gate)
 
 ## Prerequisites
 
-Node 20.9+ (22 recommended, see `.nvmrc`), Go 1.26+, Redis 7+, OpenSSL 3.5+ (integration
+Node 20.9+ (22 recommended, see `.nvmrc`), Go 1.26+, Redis >= 7.0, single shard (no cluster), Postgres 17, OpenSSL 3.5+ (integration
 cross-check), semgrep, govulncheck, gitleaks, Playwright browsers (`npx playwright install chromium`).
 
 ## Getting started
@@ -120,6 +120,113 @@ Per-client limits (10/min, 50/day) need the real client IP, which the app reads 
   access-restricted secret store (treat it as a re-identification key) and set the log sink's
   retention to 14 days (ADR 0002 §5).
 
+## Checker UI: share links and the PDF report (module 1)
+
+Design: [ADR 0003](docs/adr/0003-checker-ui.md), plan: [docs/plans/checker-ui.md](docs/plans/checker-ui.md).
+
+- `/` landing page with the check form; `/check/{id}` polls with backoff (0.5, 1, 2, 4 s, 30 s in total).
+- **Share link** (opt-in): `POST /api/v1/shares {checkId}` -> `201 {shareUrl}`; `/g/{token}` shows a snapshot of the
+  grade (host, grade, PQ yes/no, TLS facts, checked-at date) with an OG image. 128-bit token, only its SHA-256 is
+  stored, 30 days, at most 3 per result, `noindex`, `no-store`, `no-referrer`.
+- **PDF report** (double opt-in): `POST /api/v1/report-requests` sends one fixed-text email with a link
+  `/report/confirm#t=<token>`. Opening it changes nothing; the "Download PDF" button POSTs the token and gets
+  `application/pdf` (at most 5 downloads; link valid 24 h before confirmation and 7 days after it). There is no
+  marketing consent and the address is never stored: the request row holds only a 64-hex `recipient_key`
+  (HMAC-SHA-256 of the canonical address, lowercase with any `+tag` cut). Recipient policy **P-RCPT** (ADR 0003 §4):
+  at most 2 unconfirmed emails and 6 in total per recipient in a sliding 7-day window (excess requests get the same
+  202, silently), 300 emails per UTC day globally (503 `busy`, checked first); a failed send releases its slot.
+- Email is behind the `Mailer` interface. **Production runs `MAIL_TRANSPORT=disabled`** (gate hidden, API 503
+  `email_disabled`) until the `email-provider` feature. For local development use `MAIL_TRANSPORT=outbox` with an
+  absolute `MAIL_OUTBOX_DIR` (gitignored `.mail-outbox/`).
+- **Share links are off in production by default** (`SHARE_LINKS` unset = `disabled`): no share button,
+  `POST /api/v1/shares` answers 503 `share_disabled`, `/g/*` and its OG image answer 404. Do not set
+  `SHARE_LINKS=enabled` in production before the preconditions in ADR 0003 "Preconditions for `SHARE_LINKS=enabled`
+  in production" (G-7, G-9, G-10) are met; that is a product decision for the owner, recorded in
+  `docs/decisions/checker-ui.md`.
+- `/privacy` shows `PRIVACY_CONTACT_EMAIL` (privacy questions, Art. 17 and takedown requests). Production refuses to
+  start without it, or with a reserved/placeholder domain (`.invalid`, `.example`, `.test`, `.localhost`,
+  `example.com/.net/.org`).
+
+Checker-ui environment variables (all validated in `apps/web/src/lib/env.ts`; see `.env.example`):
+
+| Variable | Production | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | required | Postgres; non-loopback hosts need `sslmode=verify-full` (every `NODE_ENV`) |
+| `MAIL_TRANSPORT` | only `disabled` | `disabled` \| `outbox` (dev/e2e files) \| `memory` (tests) |
+| `MAIL_OUTBOX_DIR` | not used | absolute path, required for `outbox` |
+| `MAIL_FROM` | optional | plain sender address |
+| `EMAIL_HMAC_KEY` | required when mail is enabled | >= 32 chars, P-RCPT recipient key |
+| `SHARE_LINKS` | default `disabled` | `enabled` \| `disabled`; outside production the default is `enabled` |
+| `PRIVACY_CONTACT_EMAIL` | required | deliverable contact shown on `/privacy`; reserved domains refused |
+
+Processes and setup (Postgres 17, EU region in production):
+
+```bash
+DATABASE_URL=postgres://localhost:5432/quantumready npm run db:migrate -w @quantumready/web   # migrations + db/roles.sql
+npm run worker:maintenance -w @quantumready/web   # retention sweep every 15 min (qr_maintenance role)
+```
+
+`db/roles.sql` creates `qr_web` (SELECT/INSERT/UPDATE, DELETE on no table) and `qr_maintenance`
+(SELECT/DELETE) as NOLOGIN roles, enables RLS with policies for those two roles only (`qr_web` has one policy each
+for SELECT, INSERT and UPDATE and none for DELETE), and revokes everything from `PUBLIC`, `anon` and `authenticated`
+(also as default privileges for tables, functions and sequences created later; new functions are not executable by
+`PUBLIC`). Default privileges apply to objects created by the role that set them, so **migrations must run as the
+role that ran `db/roles.sql`** (the migration owner; `npm run db:migrate` runs both). Grant login (or map your
+pooler user) outside the repository. **The production app refuses to serve** checker-ui requests (503 `busy`, log
+`checker_ui_refused`) if its session role is a superuser, has BYPASSRLS, is a member (with or without INHERIT) of
+the owner of a checker-ui table, or holds DELETE, TRUNCATE, REFERENCES or TRIGGER on one (for example through
+`pg_write_all_data` or `qr_maintenance`): give the app a login that is only a member of `qr_web`.
+
+`DATABASE_URL` is validated in every `NODE_ENV` (web, migrations, maintenance worker): only `sslmode`, `sslrootcert`
+(absolute path), `application_name` and `connect_timeout` are allowed, each once; any non-loopback host needs
+`sslmode=verify-full`. For Supabase use `...?sslmode=verify-full&sslrootcert=/abs/path/to/supabase-ca.crt`.
+
+### Retention (every table has `expires_at`; `retention-sweep` deletes expired rows)
+
+| Data | Retention |
+| --- | --- |
+| `check_snapshots` | 30 days |
+| `share_links` | Same as the snapshot (FK cascade) |
+| `report_requests` (recipient_key, locale, notice version; no address) | Pending: 48 h after creation; confirmed: 7 days after confirmation |
+| Email address | Not stored (used only to send one email) |
+| `schema_migrations` | Permanent (no personal data) |
+| Redis `report:rcpt:u:{key}` / `report:rcpt:a:{key}` (P-RCPT ledgers) | 7 days after the last email (ADR 0003 exception to the 24 h rule) |
+| Redis `report:global:{utc-day}` | 1 day |
+| Other checker-ui Redis keys | <= 24 h |
+
+No IP address, user agent, cookie or referrer is stored. Logs drop `email`, `token`, `ip` and URL keys
+(`redactFields` in `log.ts`) and carry `rcptRef`, the first 16 hex characters of the recipient key, instead.
+
+### Runbook: Art. 17 erasure requests
+
+Run as an operator role with DELETE (for example `qr_maintenance`), in one transaction:
+
+```sql
+-- Everything about a domain (snapshots; share links and report requests cascade):
+DELETE FROM check_snapshots WHERE host = $1;          -- $1 = the lowercase A-label host
+-- Everything about an email address ($1 = HMAC-SHA-256(EMAIL_HMAC_KEY, canonical address) as 64 hex,
+-- computed with recipientKey() in apps/web/src/server/checker-ui/rate-limit.ts):
+DELETE FROM report_requests WHERE recipient_key = $1;
+```
+
+Then delete the 24 h Redis result keys of that host if a check is still live (`tlscheck:result:*`, `tlscheck:host:{host}`),
+and for an address the ledgers `report:rcpt:u:{key}` and `report:rcpt:a:{key}`. Record the request (date, scope,
+operator) outside the product database.
+
+### Runbook: domain-owner takedown of a shared grade (L-4)
+
+A domain owner may ask us to remove public share pages of their domain (contact: `PRIVACY_CONTACT_EMAIL`, shown on
+`/privacy`). Verify
+the request comes from the domain (an email from an address at the domain, or a DNS TXT record), then as an operator
+role with DELETE:
+
+```sql
+DELETE FROM check_snapshots WHERE host = $1;          -- $1 = the lowercase A-label host; share links cascade
+```
+
+`/g/{token}` then answers 404 at once; the per-instance OG image cache (100 entries) only serves snapshots that still
+resolve, so no restart is needed. Record the takedown outside the product database.
+
 ## Definition of Done checks
 
 | Script | What it runs |
@@ -127,13 +234,14 @@ Per-client limits (10/min, 50/day) need the real client IP, which the app reads 
 | `npm run lint` | ESLint (Next + typescript-eslint), zero warnings |
 | `npm run typecheck` | `tsc --noEmit` in every workspace |
 | `npm test` | Vitest with coverage thresholds |
-| `npm run e2e` | Playwright against a production build, the consumer and the `qr_e2e` Go worker (needs Redis on 127.0.0.1:6379; uses DB 15) |
+| `npm run test:int` | Postgres + Redis integration tests (`*.int.test.ts`): migrations from empty, SQL stores (also as `qr_web` with RLS on), roles/RLS (`anon` denied), the startup role guard, retention sweep, the P-RCPT Lua ledger, 90% coverage on that code. Needs `DATABASE_URL` of a superuser on a Postgres 17 server (one throwaway database per test file) and Redis at `REDIS_URL` (default 127.0.0.1:6379; keys `qr_int:*`) |
+| `npm run e2e` | Playwright against a production build (two servers: outbox mail and `SHARE_LINKS=enabled` on :3100; the production defaults, mail disabled and `SHARE_LINKS` unset, on :3101), the consumer and the `qr_e2e` Go worker. Needs Redis on 127.0.0.1:6379 (uses DB 15) and Postgres on 127.0.0.1:5432 with a trust-auth role and database `qr_e2e` (CI service; locally `CREATE ROLE qr_e2e LOGIN CREATEROLE; CREATE DATABASE qr_e2e OWNER qr_e2e;`). The app under test logs in as `qr_e2e_web`, a member of `qr_web` (global-setup creates it; locally, as a superuser, `CREATE ROLE qr_e2e_web LOGIN; GRANT qr_web TO qr_e2e_web;` once) |
 | `npm run go:vet` / `go:test` / `go:coverage` | `go vet` (also with `-tags qr_e2e`), `go test ./... -race`, coverage gate (>= 90% on `internal/`) |
 | `npm run go:e2e-check` | production `tlsworker` contains no `qr_e2e` test seam |
 | `npm run go:integration` | `workers/tls/openssl-crosscheck.sh`: OpenSSL 3.5+ cross-check for X25519MLKEM768. Fails (never skips) when OpenSSL 3.5+ is missing (`QR_REQUIRE_OPENSSL=1`); CI runs it in a Debian 13 Go container |
 | `npm run audit` | `npm audit --audit-level=high` |
 | `npm run go:vulncheck` | `govulncheck ./...` |
-| `npm run semgrep` | `scripts/semgrep.sh`: OWASP Top 10 + secrets + typescript + golang, `--error` (same script as CI) |
+| `npm run semgrep` | `scripts/semgrep.sh`: OWASP Top 10 + secrets + typescript + golang, `--error` (same script as CI), on every committable file (tracked + untracked, not ignored) |
 | `npm run secrets` | gitleaks over git history |
 | `npm run dod:committable` | `scripts/dod-committable.sh`: fails if the embedded root bundle is gitignored or its SHA-256 differs from `trust.BundledSHA256`, or if the tree is partially staged (the gate checks what `git add -A` would commit); copies exactly the committable files (`git ls-files -co --exclude-standard`) to a temp dir and runs `go build/vet/test -race`, `npm run typecheck`, `npm test` and `gitleaks dir` there. Never commits, stages, stashes or creates a worktree |
 | `npm run dod` | all of the above, in order |

@@ -1,0 +1,16 @@
+# gitleaks configuration: the default rules, plus one reviewed false-positive allowlist.
+# Every entry must name the finding and match one exact, public, non-secret value.
+
+[extend]
+useDefault = true
+
+# checker-ui round 2 (M-4 goldens): the extracted text of the grade-A PDF
+# (apps/web/test-fixtures/checker-ui/pdf-golden-a.{en,de}.txt) contains "Key exchange: X25519MLKEM768";
+# generic-api-key reads the IANA TLS group name as a key value. The allowlist matches only a secret that
+# is exactly that public name (anchored), so any other value on any line is still reported.
+# (A path-scoped AND condition was tried first; gitleaks 8.30.1 then suppressed other values in the
+# same file too, so it was not used.)
+[[allowlists]]
+description = "IANA TLS group name X25519MLKEM768 (public algorithm identifier, not a secret)"
+regexTarget = "secret"
+regexes = ['''^X25519MLKEM768$''']
