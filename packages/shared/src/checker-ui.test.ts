@@ -106,12 +106,14 @@ describe("request schemas are strict", () => {
     expect(ReportRequestSchema.parse({ ...report, locale: "de" }).locale).toBe("de");
   });
 
-  it("M-1 (plan change request 9): the consent version is v2 and marketing consent is not part of the contract", () => {
-    expect(CONSENT_TEXT_VERSION).toBe("2026-12-v2");
+  it("M-1 (plan change request 9): the consent version is v3 (J-3) and marketing consent is not part of the contract", () => {
+    expect(CONSENT_TEXT_VERSION).toBe("2026-12-v3");
     for (const marketingConsent of [false, true]) {
       expect(ReportRequestSchema.safeParse({ ...report, marketingConsent }).success).toBe(false);
     }
-    expect(ReportRequestSchema.safeParse({ ...report, consentTextVersion: "2026-12-v1" }).success).toBe(false);
+    for (const old of ["2026-12-v1", "2026-12-v2"]) {
+      expect(ReportRequestSchema.safeParse({ ...report, consentTextVersion: old }).success).toBe(false);
+    }
   });
 
   it.each([

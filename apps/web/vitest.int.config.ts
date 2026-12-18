@@ -26,6 +26,7 @@ export default defineConfig({
         "src/server/checker-ui/report-request.ts",
         "src/server/checker-ui/recipient-ledger.ts",
         "src/server/db/role-guard.ts",
+        "src/server/db/catalog-lint.ts",
         "src/server/retention/sweep.ts",
       ],
       thresholds: { lines: 90, functions: 90, branches: 90, statements: 90 },

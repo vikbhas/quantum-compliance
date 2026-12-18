@@ -2,9 +2,15 @@
 -- Idempotent: `npm run db:migrate` applies it after the migrations on every run.
 -- The roles are created NOLOGIN. The operator enables login and sets the password (or maps a
 -- pooler user to the role) outside the repository; no credential ever lives in this file.
---   qr_web          web app: SELECT/INSERT/UPDATE only (DELETE on no table)
---   qr_maintenance  retention sweep: SELECT/DELETE only
--- The web app refuses to serve if its session role owns a table or bypasses RLS (fix L-5).
+--   qr_web          web app: granted SELECT/INSERT/UPDATE only (DELETE on no table)
+--   qr_maintenance  retention sweep: granted SELECT/DELETE only
+-- This file does not remove other grants to these roles, such as a DELETE granted by hand.
+-- A migration owner that is not a superuser needs CREATEROLE as long as these roles do not exist.
+-- The app login must be a member of qr_web only: the web app refuses one with more rights (L-5, J-1).
+-- A login in no role is not refused; its queries fail with "permission denied".
+-- Default privileges for later objects: db/default-privileges.sql (applied before the migrations).
+-- FU-2: always call pg_catalog.format(...). It is variadic, so PostgreSQL would prefer a planted
+-- public.format(text, text) and run it as the migration owner.
 
 -- Roles are cluster-wide: tolerate a concurrent run on another database creating them first.
 DO $$
@@ -26,32 +32,20 @@ $$;
 
 REVOKE ALL ON check_snapshots, share_links, report_requests, schema_migrations FROM PUBLIC;
 
--- Supabase grants every new table in "public" to anon/authenticated by default privileges.
--- SEC-checker-ui-9 (fix L-8): revoke the existing grants AND the default privileges, so tables
--- created by later migrations (Scanner) are never exposed to PostgREST by accident.
+-- Tables that an older default privilege (Supabase) already granted to anon/authenticated: revoke by
+-- name. Objects created later are covered by db/default-privileges.sql, which runs first (J-2).
 DO $$
 DECLARE
   r text;
 BEGIN
   FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-      EXECUTE format(
+      EXECUTE pg_catalog.format(
         'REVOKE ALL ON check_snapshots, share_links, report_requests, schema_migrations FROM %I', r);
-      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM %I', r);
-      -- F-6 (SEC-checker-ui-r2-3): the same for functions and sequences created by later migrations.
-      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM %I', r);
-      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM %I', r);
     END IF;
   END LOOP;
 END
 $$;
-
--- F-6 (SEC-checker-ui-r2-3): PostgreSQL grants EXECUTE on every new function to PUBLIC by default.
--- Revoke that default for functions later created by the role running this file (the migration
--- owner; migrations must run as that role). This must be the GLOBAL form: a per-schema
--- "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ... FROM PUBLIC" cannot remove a privilege
--- that is granted globally and is a no-op (PostgreSQL docs; proven by roles.int.test.ts F-6).
-ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA public TO qr_web, qr_maintenance;
 GRANT SELECT, INSERT, UPDATE ON check_snapshots, share_links, report_requests TO qr_web;
@@ -67,13 +61,13 @@ DECLARE
   t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['check_snapshots', 'share_links', 'report_requests'] LOOP
-    EXECUTE format('DROP POLICY IF EXISTS qr_web_all ON %I', t);
-    EXECUTE format('DROP POLICY IF EXISTS qr_web_select ON %I', t);
-    EXECUTE format('CREATE POLICY qr_web_select ON %I FOR SELECT TO qr_web USING (true)', t);
-    EXECUTE format('DROP POLICY IF EXISTS qr_web_insert ON %I', t);
-    EXECUTE format('CREATE POLICY qr_web_insert ON %I FOR INSERT TO qr_web WITH CHECK (true)', t);
-    EXECUTE format('DROP POLICY IF EXISTS qr_web_update ON %I', t);
-    EXECUTE format('CREATE POLICY qr_web_update ON %I FOR UPDATE TO qr_web USING (true) WITH CHECK (true)', t);
+    EXECUTE pg_catalog.format('DROP POLICY IF EXISTS qr_web_all ON %I', t);
+    EXECUTE pg_catalog.format('DROP POLICY IF EXISTS qr_web_select ON %I', t);
+    EXECUTE pg_catalog.format('CREATE POLICY qr_web_select ON %I FOR SELECT TO qr_web USING (true)', t);
+    EXECUTE pg_catalog.format('DROP POLICY IF EXISTS qr_web_insert ON %I', t);
+    EXECUTE pg_catalog.format('CREATE POLICY qr_web_insert ON %I FOR INSERT TO qr_web WITH CHECK (true)', t);
+    EXECUTE pg_catalog.format('DROP POLICY IF EXISTS qr_web_update ON %I', t);
+    EXECUTE pg_catalog.format('CREATE POLICY qr_web_update ON %I FOR UPDATE TO qr_web USING (true) WITH CHECK (true)', t);
   END LOOP;
 END
 $$;

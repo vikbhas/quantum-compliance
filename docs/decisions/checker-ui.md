@@ -180,3 +180,82 @@ Fix F-3 told the builder to write "up to 7 days". The real maximum is 8 days: 24
 | G-12 | TE-checker-ui-r3-5, RED-checker-ui-r3-4 (INFO, deferred) | builder | Before `SHARE_LINKS=enabled` or any mail transport in production: an ML-DSA leaf key no longer removes the certificate line from the OG image, `/g` or PDF; the line says that the issuer chain was not assessed, unless the whole chain is reported. |
 
 No waiver has been recorded for any gate.
+
+## Round 3 follow-up (judge, 2026-12-18; source `.reviews/checker-ui/follow-up/verdict.md`)
+
+Decision: **FIX-AND-REREVIEW**. J-1 to J-6 are closed. J-7 is open because of one false statement in the documentation. No HIGH, CRITICAL or MEDIUM finding
+was raised, so none was rejected.
+
+### Rejected
+
+| Finding | Ruling | Reason |
+| --- | --- | --- |
+| SEC-checker-ui-fu-2, part (INFO): the role guard accepts ADMIN OPTION on `qr_web` (and CREATEDB) | REJECTED as a required fix | The behaviour is real, but it gives the login no data or privilege it does not already have. |
+| SEC-checker-ui-fu-4, part (INFO): a table added to an extension with `ALTER EXTENSION ... ADD TABLE` is not checked | REJECTED | Needs a migration author who deliberately hides a table. The catalog check guards against mistakes; review guards against its author. |
+
+### Deferred
+
+| Gate | Source | Owner | Condition |
+| --- | --- | --- | --- |
+| G-13 | SEC-checker-ui-fu-4, SEC-checker-ui-fu-3 case 2 (INFO) | builder | Before migration 0002 merges: the catalog check also reports table or column privileges held by PUBLIC, `anon` or `authenticated`, policies that apply to them, and a SECURITY DEFINER `search_path` that contains `"$user"`. Decide whether the default-privilege revokes are also issued without `IN SCHEMA`. |
+
+### Severity change
+
+| ID | Original | Final | Reason |
+| --- | --- | --- | --- |
+| SEC-checker-ui-fu-2 (CREATE on schema `public`) | INFO | LOW, accepted | The report found no escalation. The judge reproduced one on 17.11: a planted `public.format(text, text)` is run by the next `db:migrate` as the migration owner, and the login got BYPASSRLS. Due with SEC-checker-ui-fu-1 (LOW, accepted) before the first production deployment. |
+
+### Correction of a round-3 statement
+
+J-7 told the builder to write that the global function revoke covers "every schema and extension for the role that ran it". This is wrong for a trusted extension
+created by a non-superuser: its functions belong to the bootstrap superuser and stay executable by `PUBLIC` (reproduced with `pgcrypto`). The documents are
+corrected under SEC-checker-ui-fu-3.
+
+No waiver has been recorded for any gate.
+
+## Round 3 follow-up, pass 2 (judge, 2026-12-18; source `.reviews/checker-ui/follow-up/verdict-pass2.md`)
+
+Decision: **FIX-AND-REREVIEW**, for two documentation errors. J-7 / SEC-checker-ui-fu-3, fu-1 and fu-2 are closed. No HIGH, CRITICAL or MEDIUM finding was raised,
+so none was rejected.
+
+### Rulings
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p2-5: the PostgreSQL 14 upgrade steps can break `db:migrate` and give no way to check the result | LOW | ACCEPTED | Before the follow-up commit |
+| SEC-checker-ui-p2-6, README: the guard does not check every reachable role for excess table privileges | LOW | ACCEPTED | Before the follow-up commit |
+| SEC-checker-ui-p2-1, p2-2, p2-3, p2-4: planted objects run as the migration owner or blind the role guard | LOW | ACCEPTED | G-14 |
+| SEC-checker-ui-p2-6, code: rights of `qr_web` are not seen for a NOINHERIT login | INFO | ACCEPTED | G-14 |
+| SEC-checker-ui-p2-7: a planted operator can mislead the catalog check | INFO | DEFERRED | G-13 |
+
+p2-1 to p2-4 are LOW because each needs an operator mistake (CREATE for an untrusted login) and a login that runs hostile SQL. The judge reproduced them on 17.11.
+
+### Rejected fix proposal
+
+- SEC-checker-ui-p2-6 (judge privileges over every reachable role): changes the reason for a NOINHERIT `qr_maintenance` member from `extra_membership` to
+  `excess_privilege` and fails an existing test. Only `qr_web` is added, if the login can reach it.
+
+### Gates
+
+| Gate | Source | Owner | Condition |
+| --- | --- | --- | --- |
+| G-14 (new) | SEC-checker-ui-p2-1 to p2-4, p2-6 | builder | Before the first production deployment: `migrate.ts` and `role-guard.ts` pin `search_path`; the lock call is qualified; `schema_migrations` must be an ordinary table owned by the migration owner; the guard refuses CREATE on the database and judges the rights of `qr_web`. |
+| G-13 (extended) | SEC-checker-ui-p2-7, p2-2, p2-5 | builder | Before migration 0002 merges, also: `catalog-lint.ts` pins `search_path`; decide on a preflight in `migrate()` that refuses while an untrusted role can create objects in `public` or the database, or owns an object in `public`. Check the trusted roles on Supabase staging first. |
+
+No waiver has been recorded for any gate.
+
+## Round 3 follow-up, pass 3 (judge, 2026-12-18; source `.reviews/checker-ui/follow-up/verdict-pass3.md`)
+
+Decision: **SHIP** for committing the follow-up. B-1 (SEC-checker-ui-p2-6, README) and B-2 (SEC-checker-ui-p2-5) are closed, and six further statements are
+corrected. No HIGH, CRITICAL or MEDIUM finding is open or was rejected. SHIP does not approve a public or production deployment, share links or mail.
+
+### Rulings on two code comments
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| JUDGE-checker-ui-p3-1: the `ownsPublicSchema` comment in `role-guard.ts` says "e.g. the database owner" without the condition | INFO | ACCEPTED, not blocking. True where `pg_database_owner` owns `public` (default since PostgreSQL 15). Otherwise the database owner is refused as `extra_membership` | With the G-14 commit |
+| JUDGE-checker-ui-p3-2: the comment in `checker-ui/deps.ts` says that after a refusal "every request answers 503 busy; one log line" | INFO | ACCEPTED, not blocking. False: `/g/{token}` answers 200, and one process logged two lines. README and ADR 0003 are correct | With the G-14 commit |
+
+Neither changes behaviour or weakens a check. DoD 6 covers README, ADR and CHANGELOG; these are comments in application code, which this pass was not allowed to change.
+
+G-1 to G-14 stay open with the conditions recorded above and in ADR 0003. No waiver has been recorded for any gate.

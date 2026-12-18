@@ -20,7 +20,7 @@ import { QUANTUM_VULNERABLE_KEYS } from "./tls-grade";
  */
 
 /** Version of the notice shown next to the report gate (plan §3; v2: no marketing, address not stored). */
-export const CONSENT_TEXT_VERSION = "2026-12-v2" as const;
+export const CONSENT_TEXT_VERSION = "2026-12-v3" as const;
 
 /** 16 random bytes, base64url without padding. */
 export const ShareTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);

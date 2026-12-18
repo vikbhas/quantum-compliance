@@ -318,13 +318,20 @@ describe("parseEnv", () => {
       "privacy@example.com",
       "privacy@example.net",
       "privacy@example.org",
+      // J-6 (TE-checker-ui-r3-3, SEC-checker-ui-r3-5, RED-checker-ui-r3-3): subdomains and .alt (RFC 9476).
+      "p@mail.example.com",
+      "p@quantumready.example.org",
+      "privacy@mail.example.com",
+      "privacy@www.example.org",
+      "privacy@a.b.example.net",
+      "privacy@x.alt",
     ])("F-1(b): refuses the placeholder/reserved contact %s (every NODE_ENV)", (addr) => {
       expect(() => parseEnv({ ...prod, PRIVACY_CONTACT_EMAIL: addr })).toThrowError(/PRIVACY_CONTACT_EMAIL/);
       expect(() => parseEnv({ PRIVACY_CONTACT_EMAIL: addr })).toThrowError(/PRIVACY_CONTACT_EMAIL/);
     });
 
     it("F-1(b): a domain that only contains a reserved label is accepted", () => {
-      for (const ok of ["privacy@example.com.eu", "privacy@myexample.com", "privacy@testing.eu", "privacy@invalid-domain.eu"]) {
+      for (const ok of ["privacy@example.com.eu", "privacy@myexample.com", "privacy@testing.eu", "privacy@invalid-domain.eu", "privacy@mail.myexample.com", "privacy@alt.eu", "privacy@basalt.eu"]) {
         expect(parseEnv({ ...prod, PRIVACY_CONTACT_EMAIL: ok }).PRIVACY_CONTACT_EMAIL).toBe(ok);
       }
     });

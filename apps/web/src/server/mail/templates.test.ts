@@ -97,18 +97,18 @@ describe("report_confirm template (D1/T1: fixed text, no user content)", () => {
     expect(all).toContain(locale === "en" ? "If you did not ask for this, ignore this email." : "Wenn Sie dies nicht angefordert haben, ignorieren Sie diese E-Mail.");
   });
 
-  it("F-3: EN states the CONSENT_COPY v2 facts: address not stored, pseudonymous code kept up to 7 days", () => {
+  it("F-3: EN states the CONSENT_COPY facts: address not stored, pseudonymous code kept up to 8 days (J-3)", () => {
     const t = buildEmail(msg({ locale: "en" }), cfg).text;
     expect(t).toMatch(/we do not store (it|your address|this address)/i);
     expect(t).toMatch(/pseudonymous code/i);
-    expect(t).toMatch(/up to 7 days/i);
+    expect(t).toMatch(/up to 8 days/i);
   });
 
-  it("F-3: DE states the CONSENT_COPY v2 facts: Adresse nicht gespeichert, pseudonymer Code bis zu 7 Tage", () => {
+  it("F-3: DE states the CONSENT_COPY facts: Adresse nicht gespeichert, pseudonymer Code bis zu 8 Tage (J-3)", () => {
     const t = buildEmail(msg({ locale: "de" }), cfg).text;
     expect(t).toMatch(/nicht gespeichert/);
     expect(t).toMatch(/pseudonymen Code/);
-    expect(t).toMatch(/bis zu 7 Tage/);
+    expect(t).toMatch(/bis zu 8 Tage/);
   });
 
   it("rejects an unknown template or locale", () => {

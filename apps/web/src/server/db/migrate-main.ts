@@ -1,5 +1,5 @@
 /**
- * `npm run db:migrate`: applies db/migrations and db/roles.sql to DATABASE_URL.
+ * `npm run db:migrate`: applies db/default-privileges.sql, db/migrations and db/roles.sql to DATABASE_URL.
  * Wiring only; the runner is tested in migrate.int.test.ts.
  */
 import path from "node:path";

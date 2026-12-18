@@ -1,12 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { renderToStaticMarkup } from "react-dom/server";
 import { CertPublicKeyAlgorithmSchema, TlsCheckResponseSchema, certQuantumStatus, gradeTls, toSharedGrade } from "@quantumready/shared";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { parseEnv } from "@/lib/env";
 import { OgPngCache, ogTextLines } from "@/server/og/share-image";
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 
 /** Round 3 (test-engineer). Names starting with PROOF fail on purpose until the finding is fixed. */
 const fixture = (n: string) => JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../test-fixtures/checker-ui", n), "utf8"));
@@ -22,18 +19,6 @@ describe("SHARE_LINKS / PRIVACY_CONTACT_EMAIL parsing", () => {
   );
   it("an IDN (punycode) company domain is accepted", () => {
     expect(contact("privacy@xn--mnchen-3ya.de")).toBe("privacy@xn--mnchen-3ya.de");
-  });
-  it.each(["p@mail.example.com", "p@quantumready.example.org"])("PROOF TE-checker-ui-r3-3: reserved subdomain %s is refused", (a) => {
-    expect(() => contact(a)).toThrow(/PRIVACY_CONTACT_EMAIL/);
-  });
-});
-
-describe("landing page with production defaults", () => {
-  it("PROOF TE-checker-ui-r3-4: does not offer share links or the PDF while both are disabled", async () => {
-    vi.stubEnv("SHARE_LINKS", "disabled");
-    const { default: Home } = await import("@/app/page");
-    const html = renderToStaticMarkup(await (Home as () => React.ReactNode | Promise<React.ReactNode>)());
-    expect(html).not.toMatch(/create a share link|ask for the PDF/i);
   });
 });
 

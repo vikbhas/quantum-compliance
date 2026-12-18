@@ -56,7 +56,7 @@ export default function PrivacyPage() {
         no domain name or other content you typed. The report is downloaded only after you open the link and click the button
         (double opt-in). We use your address only to send this one email and do not store it. To stop anyone from emailing one
         address too often, we keep a pseudonymous code derived from the address with a secret key (it cannot be turned back into
-        the address without that key) for up to 7 days. We do not send newsletters or marketing emails.
+        the address without that key) for up to 8 days. We do not send newsletters or marketing emails.
       </p>
 
       <h2 className="mt-8 text-xl font-semibold">Retention</h2>

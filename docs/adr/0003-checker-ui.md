@@ -1,7 +1,9 @@
 # ADR 0003: Checker UI, share links and the email-gated PDF report (module 1)
 
-- Status: Proposed (build round 2; fixes from review round 1, see `.reviews/checker-ui/round-1/verdict.md`)
-- Date: 2026-12-17 (round 2 revision)
+- Status: Proposed. Review round 3 verdict: SHIP for merging (`.reviews/checker-ui/round-3/verdict.md`); this revision adds
+  the follow-up fixes J-1 to J-7 and FU-1 to FU-3 (`.reviews/checker-ui/follow-up/verdict.md`). Public deployment, share
+  links, mail and migration 0002 have their own gates (§6, §7, §8, §9).
+- Date: 2026-12-18 (round 3 follow-up)
 - Plan: [docs/plans/checker-ui.md](../plans/checker-ui.md)
 - Builds on [ADR 0002](0002-tls-checker.md). First feature with Postgres tables (closes the ADR 0001 §8 gap
   "DB schema, RLS policies and migrations with retention").
@@ -22,7 +24,9 @@ them handle values that an anonymous visitor controls (host, email, tokens).
   hex name of a throwaway database in the integration-test helper.
 - Migrations: forward-only `db/migrations/NNNN_name.sql`, applied by a 60-line runner
   (`src/server/db/migrate.ts`, `npm run db:migrate`) in one transaction under `pg_advisory_xact_lock`, recorded in
-  `schema_migrations`. `db/roles.sql` (grants, roles, RLS policies) is idempotent and re-applied on every run.
+  `schema_migrations`. Order (J-2): lock, `db/default-privileges.sql`, `schema_migrations`, the migrations,
+  `db/roles.sql` (grants, roles, RLS policies). Both SQL files are idempotent and re-applied on every run.
+  `migrate()` always applies `default-privileges.sql`; it is not an option a caller can leave out.
 - **TLS (round 2, M-3):** `databaseUrlProblem()` (`src/lib/database-url.ts`) validates `DATABASE_URL` on what `pg`
   actually uses (`pg-connection-string.parse`, not `URL`), **in every `NODE_ENV`**, in the web app, `db:migrate` and
   `worker:maintenance` (L-7: the two maintenance entry points use a narrower schema, `loadMaintenanceEnv`, that needs
@@ -30,33 +34,85 @@ them handle values that an anonymous visitor controls (host, email, tokens).
   `application_name`, `connect_timeout`; a non-loopback parsed host needs `sslmode=verify-full` exactly (`require`
   is refused because its meaning changes in pg 9 and `uselibpqcompat` downgrades it) and a parsed `ssl` object without
   `rejectUnauthorized: false`. Supabase: `?sslmode=verify-full&sslrootcert=<absolute path to the Supabase CA>`.
-- **Roles (least privilege):** `qr_web` (web app) has SELECT/INSERT/UPDATE on the three tables and **DELETE on no
+- **Roles (least privilege):** `qr_web` (web app) is granted SELECT/INSERT/UPDATE on the three tables and **DELETE on no
   table** (round 2, M-1: the lead table is gone; a failed send rolls its insert back inside a transaction instead of
   deleting it). `qr_maintenance` (retention sweep) has SELECT/DELETE only. Both are created NOLOGIN; the operator
-  enables login outside the repository. Everything is revoked from `PUBLIC`, `anon` and `authenticated` (Supabase
-  grants new tables to those by default privileges), and `ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON
-  TABLES FROM anon, authenticated` (guarded by role existence) keeps later tables closed too (L-8). Round 3 (F-6):
-  the same per-schema revoke for FUNCTIONS and SEQUENCES, and the **global** `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE
-  ON FUNCTIONS FROM PUBLIC` (a per-schema revoke cannot remove PostgreSQL's built-in PUBLIC EXECUTE; plan change
-  request 12). Default privileges bind the role that set them: migrations must run as the role that ran `roles.sql`.
+  enables login outside the repository. `db/roles.sql` revokes everything on the existing tables, by name, from
+  `PUBLIC`, `anon` and `authenticated`. It does not remove other grants to the two roles, such as a DELETE granted by hand.
+  A migration owner that is not a superuser needs CREATEROLE as long as the two roles do not exist in the cluster.
+- **Later objects (L-8, F-6; order fixed in J-2):** Supabase grants every new object in `public` to `anon` and
+  `authenticated` by default privileges. `db/default-privileges.sql` revokes that for tables (views included), functions and
+  sequences (guarded by role existence), and revokes `PUBLIC`'s built-in EXECUTE on new functions. PostgreSQL applies
+  default privileges only to objects created afterwards, so the file runs **before** any migration; until J-2 it ran after
+  the last one, which on a fresh database left the objects of migrations 0002+ open. Tested on a fresh database (0001 and
+  0002 in one run) and incrementally, with a table, a view, a function and a sequence. Default privileges bind the role
+  that set them: migrations must run as the role that ran `default-privileges.sql`.
+  The revokes for `anon`/`authenticated` are per schema, so they do not undo a **global** default grant to those roles
+  (`ALTER DEFAULT PRIVILEGES GRANT ...` without `IN SCHEMA`). Nothing in this repository sets one; see gate G-13 (§9).
+- **Scope of the function revoke (J-7, corrected in FU-3):** `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM
+  PUBLIC` has to be the global form (plan change request 12). It covers the functions **owned by** the role that ran it, in
+  every schema: `qr_web` cannot execute them (error 42501). One that the app needs gets an explicit
+  `GRANT EXECUTE ON FUNCTION name(args) TO qr_web` in the migration that creates it. Giving the default back to `PUBLIC` is
+  not a fix: the next `db:migrate` revokes it again.
+- **Extensions (FU-3):** the revoke covers extension functions only if that role owns them. A trusted extension created by a
+  non-superuser (for example `pgcrypto`) has functions owned by the bootstrap superuser. They stay executable by `PUBLIC`,
+  `anon` and `qr_web` included. A migration that creates an extension must revoke and grant EXECUTE on them explicitly,
+  or the extension must be created by a role that can: a `REVOKE` by a role that does not own them only prints a warning.
+  Both cases are tested in `roles.int.test.ts`.
+- **Supabase is unverified** (its own roles own some schemas and extensions). Check once in staging, before the first production
+  migration: `SELECT * FROM pg_default_acl`, and the owner of each extension's functions.
+- **Functions called by the SQL files (FU-2):** the `DO` blocks call `pg_catalog.format(...)`. It is variadic, so PostgreSQL
+  prefers a `public.format(text, text)` planted by anyone with CREATE on schema `public`, and would run it as the migration owner.
 - **Policies per command (round 3, F-2):** `qr_web` has one policy each `FOR SELECT`, `FOR INSERT` and `FOR UPDATE`
   (matching its grants) and none for DELETE, so "qr_web deletes nothing" also holds at the policy layer: a `qr_web`
-  member that gets DELETE through another route (`pg_write_all_data`, a stray grant) still deletes no row. The migration
-  lint (F-5) also fails on `SECURITY DEFINER` without `SET search_path`.
-- **Startup role guard (round 2, L-5; round 3, F-2):** in production, `getCheckerUiDeps()` checks once that the
-  session role is not a superuser, has no BYPASSRLS, is not a member of the owner of any checker-ui table with or
-  without INHERIT (`pg_has_role(current_user, relowner, 'MEMBER')`: a NOINHERIT member can still `SET ROLE` to the
-  owner), and holds none of DELETE, TRUNCATE, REFERENCES, TRIGGER on a checker-ui table (`has_table_privilege`; new
-  reason `excess_privilege`, e.g. `pg_write_all_data` or membership in `qr_maintenance`). Otherwise every checker-ui request answers 503 `busy` and one
-  `checker_ui_refused` line is logged (RLS would not apply to such a role). A failed check (DB down) is retried on the
-  next request; the pool created for a failed check is closed (F-7). The e2e app logs in as `qr_e2e_web`, a plain
-  member of `qr_web`.
+  member that gets DELETE through another route (`pg_write_all_data`, a stray grant) still deletes no row.
+- **Schema checks (F-5, J-4):** the text lint (`migration-lint.ts`) checks the `-- retention:` header and catches obvious
+  mistakes early, but it cannot see every SQL spelling. `catalog-lint.ts` therefore checks the **migrated database** in
+  `npm run test:int`, in every non-system schema: RLS on and `expires_at timestamptz NOT NULL` on every table (only
+  exception: `schema_migrations`), no foreign tables or materialized views, `security_invoker` on every view, no column name
+  that suggests an address or consent, and a pinned `search_path` on every SECURITY DEFINER routine. Objects that
+  belong to an extension are ignored.
+- **Startup role guard (L-5, F-2; rewritten in J-1):** in production, `getCheckerUiDeps()` judges the **login**
+  (`session_user`) once, because a login can `SET ROLE` to every role it is a member of, with or without INHERIT, and can
+  always `RESET ROLE`. The app login may be a member of `qr_web` and nothing else. Reasons, in this order:
+
+  | Reason | Refused when |
+  | --- | --- |
+  | `superuser`, `bypassrls` | the login or any role it is a member of (`qr_web` included) has that attribute |
+  | `table_owner` | the login or the current role is a member of the owner of a checker-ui table |
+  | `excess_privilege` | the login or the current role holds DELETE, TRUNCATE, REFERENCES or TRIGGER on a checker-ui table |
+  | `schema_owner` | the login is a member of the owner of schema `public` (the database owner is, if `pg_database_owner` owns the schema, the default since PostgreSQL 15; otherwise it is refused as `extra_membership`) |
+  | `extra_membership` | the login is a member of any role besides itself and `qr_web` (e.g. a NOINHERIT `qr_maintenance`, `pg_execute_server_program`) |
+  | `replication` | the login or any role it is a member of has REPLICATION (FU-1): with `wal_level=logical`, a replication slot returns rows past RLS and grants |
+  | `createrole` | the login or any role it is a member of has CREATEROLE (FU-2) |
+  | `schema_create` | the login or the current role has CREATE on schema `public`, also through `PUBLIC` (FU-2): it could plant an object that the migration owner runs |
+
+  **Database upgraded from PostgreSQL 14 or earlier:** `PUBLIC` usually keeps CREATE on schema `public`, so the app refuses with
+  `schema_create`. This is intended. **Before** the next `db:migrate`, in this order (exact steps and the query for step 4:
+  [README](../../README.md#checker-ui-share-links-and-the-pdf-report-module-1)):
+  1. The owner of schema `public` or a superuser runs `REVOKE CREATE ON SCHEMA public FROM PUBLIC;` and revokes direct grants of
+     CREATE on `public` and on the database from every role that is not trusted.
+  2. If the migration owner is not a superuser and does not own the schema: `GRANT CREATE ON SCHEMA public TO <migration owner>;`.
+     Otherwise `db:migrate` fails with `permission denied for schema public`, logged only as `failed`.
+  3. Check with `\dn+ public` and `\l+` that only trusted roles have `C`. A `REVOKE` by the wrong role changes nothing and
+     only prints a warning.
+  4. List the objects in `public` with their owners and remove unknown ones, because the revoke does not remove them.
+
+  Then restart the app: a refusal lasts for the life of the process.
+
+  A harmless `ALTER ROLE ... SET role = 'qr_web'` on a plain member stays accepted. A login in no role is not refused
+  either: it has no access, and its queries fail with `permission denied`. After a refusal the checker-ui API and the OG image answer 503,
+  the `/g/{token}` page answers 200 "temporarily unavailable" (§6), and `checker_ui_refused` is logged with the reason. While share links
+  are disabled, the share routes answer as in §6. A failed check (DB down) is retried on the next
+  request; the pool created for a failed check is closed (F-7). The e2e app logs in as `qr_e2e_web`, a plain member of
+  `qr_web`. **Version note:** use PostgreSQL 17.11 locally, the version of the CI image. 17.1 does not apply
+  `ALTER ROLE ... SET role` at login, so it hides the case of a superuser with a default role.
 - **Migration 0001 edited in place (round 2):** 0001 was never deployed, so the `email_leads` table and the `email`
   and `marketing_consent` columns were removed from it directly instead of by a new migration. Any database that ran
   the round-1 0001 (dev, e2e) must be recreated.
-- **RLS** is enabled on every table. Policies exist only `TO qr_web` and `TO qr_maintenance` (see plan change request 1):
+- **RLS** is enabled on every table except `schema_migrations`, on which no app role has a grant. Policies exist only `TO qr_web` and `TO qr_maintenance` (see plan change request 1):
   `anon`/`authenticated` have no policy and no grant, so PostgREST exposes nothing. Integration-tested with `SET ROLE`.
-- Every table has `expires_at` and a `-- retention:` header (lint test). The BullMQ repeatable job `retention-sweep`
+- Every table except `schema_migrations` has `expires_at` and a `-- retention:` header (catalog and lint tests). The BullMQ repeatable job `retention-sweep`
   (`npm run worker:maintenance`, every 15 min) deletes `WHERE expires_at < now` per table.
 
 | Table | Retention |
@@ -95,7 +151,7 @@ threat-model entry S2 said 24 h for both; it is aligned to this behaviour.
   email, so the addresses would have been kept 12 months for no processing (Art. 5(1)(b)/(c)). `ReportRequestSchema`
   is `.strict()`, so a body that still carries `marketingConsent` is 400. `report_requests` has no `email` column: the
   address is used for the one send and then dropped; only `recipient_key` (see §4) is kept. Notice version
-  `2026-12-v2`. The conditions for bringing marketing back are in `docs/decisions/checker-ui.md`.
+  `2026-12-v3` (J-3: the code is kept up to 8 days, i.e. 24 h to confirm plus 7 days after confirmation; v2 said 7). The conditions for bringing marketing back are in `docs/decisions/checker-ui.md`.
 - **Row and send in one transaction:** `reports.create(row, now, send)` inserts the pending row and calls
   `mailer.send` inside one DB transaction. A failed send rolls the insert back, so no orphan row exists and `qr_web`
   needs no DELETE.
@@ -196,7 +252,8 @@ cached. A coarser `/g` rate-limit bucket is launch gate G-7 (deferred).
 it). While disabled, the share button is not rendered, `POST /api/v1/shares` answers 503 `{error:"share_disabled"}`,
 and `/g/*` and its OG image answer the normal 404 (checked before any DB or Redis work). `/privacy` shows
 `PRIVACY_CONTACT_EMAIL`, validated with `EmailSchema`, required in production, and refused (every `NODE_ENV`) if its
-domain is or ends in `.invalid`, `.example`, `.test`, `.localhost` or is `example.com/.net/.org`. The operator must
+domain is or ends in `.invalid`, `.example`, `.test`, `.localhost`, `.alt` or `example.com/.net/.org` (J-6: subdomains
+included). The landing page FAQ mentions share links and the PDF only while the matching flag is on (J-5). The operator must
 not set `SHARE_LINKS=enabled` in production until **all** of these are closed (`docs/decisions/checker-ui.md`):
 
 | Gate | From | Required before enabling share links in production |
@@ -204,6 +261,7 @@ not set `SHARE_LINKS=enabled` in production until **all** of these are closed (`
 | G-7 | DA-checker-ui-8 (round 1) | A coarser (/48) bucket for `/g/*` and OG views, or an edge rate limit. |
 | G-9 | DA-checker-ui-r2-2 (LOW) | A durable per-host takedown opt-out (table with `-- retention:`), checked by share creation and by the `/g` and OG lookups; the takedown runbook inserts the row. |
 | G-10 | DA-checker-ui-r2-1 | Legal review of `/privacy`; the "Draft" banner is removed by that review, not by a builder. |
+| G-12 | TE-checker-ui-r3-5, RED-checker-ui-r3-4 (INFO) | An ML-DSA leaf key no longer removes the certificate line from the OG image, `/g` or PDF. The line shows the key and says that the issuer chain was not assessed (EN/DE), unless the whole chain is reported. Tests: an ML-DSA key with a classical signature, and with an ML-DSA signature. Owner: builder. |
 
 Waiving any of them is a product decision for the owner, recorded in `docs/decisions/checker-ui.md` in the owner's
 name with the reason. No waiver has been recorded.
@@ -228,18 +286,38 @@ Production accepts only `MAIL_TRANSPORT=disabled` (env.ts; the gate is hidden an
 | G-5 | DA-7 (second half) | The retention sweep publishes a "last successful sweep" heartbeat that monitoring alerts on. |
 | G-6 | TE-6 | `EmailSchema` accepts punycode TLDs that `HostSchema` accepts. |
 | G-8 | TE-checker-ui-r2-1, SEC-checker-ui-r2-2 (LOW); RED-checker-ui-r2-3, DA-checker-ui-r2-5 (INFO) | No DB transaction or pooled connection is held across network I/O to the provider (commit the row first or enqueue after commit; this reopens round-1 TE-3 "no orphan row" and §3, decide both together). The transport has a hard timeout. `idle_in_transaction_session_timeout` is set for `qr_web`. A send counts as sent unless the provider definitively rejected it: ambiguous failures (timeout after accept) keep the reservation, and every delivered email has a row its link can confirm. A commit failure after a send must not leave an unfreeable slot. Startup check: Redis >= 7.0, single shard (TE-checker-ui-r2-8). The proof `apps/web/tests/adversarial/round-2/report-store.int.test.ts` becomes the regression test. |
+| G-12 | TE-checker-ui-r3-5, RED-checker-ui-r3-4 (INFO) | The ML-DSA certificate line, as in §6: the PDF is affected too. Owner: builder. |
 
 Also before launch: SPF/DKIM/DMARC, bounce handling and an EU DPA with the provider; legal review of `/privacy`.
+
+### 8. Preconditions for the first public deployment (J-7)
+
+These gates apply to **any** public deployment, including the free checker alone with share links and mail disabled:
+
+| Gate | From | Owner | Required before the first public deployment |
+| --- | --- | --- | --- |
+| G-11 | DA-checker-ui-r3-2 (LOW) | **user** | `/privacy` names the controller and its contact details, states the legal basis for the free check and covers data-subject rights including complaint to a supervisory authority, and has had legal review. A test message to `PRIVACY_CONTACT_EMAIL` arrives. |
+| G-14 | SEC-checker-ui-p2-1 to p2-4 (LOW), p2-6 (INFO) | builder | Before the first production deployment, meaning the first `db:migrate` against a production database: `migrate.ts` and `role-guard.ts` pin `search_path`; the advisory-lock call is schema-qualified; `schema_migrations` must be an ordinary table owned by the migration owner; the guard refuses CREATE on the database and also judges the rights of `qr_web` if the login can reach it. Tests: the list in `.reviews/checker-ui/follow-up/verdict-pass2.md`. |
+
+No builder or reviewer writes the legal text for G-11; until the user supplies it, `/privacy` keeps its "Draft" banner. No waiver has
+been recorded.
+
+### 9. Preconditions for migration 0002
+
+| Gate | From | Owner | Condition |
+| --- | --- | --- | --- |
+| G-13 | SEC-checker-ui-fu-4, SEC-checker-ui-fu-3 case 2 (INFO) | builder | Before migration 0002 merges: `catalog-lint.ts` also reports (a) any table or column privilege held by PUBLIC, `anon` or `authenticated` on a non-extension relation, (b) any policy that applies to one of them, (c) a SECURITY DEFINER `search_path` that contains `"$user"`. Decide whether the default-privilege revokes for `anon`/`authenticated` are also issued without `IN SCHEMA`. Also (p2-7, p2-2, p2-5): (d) `catalog-lint.ts` pins `search_path`; (e) decide on a preflight in `migrate()` that refuses while an untrusted role can create objects in `public` or in the database, or owns an object in `public` (check the list of trusted roles on Supabase staging first). Tests: the fu-3 case 2 and fu-4 probes, and an extension as a control. |
 
 ## Consequences
 
 - The web app now needs Postgres (`DATABASE_URL`, required in production) and a maintenance worker.
-- `npm run test:int` (Postgres 17, superuser, one throwaway database per file; Redis for the P-RCPT script) is part of
+- `npm run test:int` (PostgreSQL 17.11 in CI, superuser, one throwaway database per file; Redis for the P-RCPT script) is part of
   `npm run dod` and CI.
-- The production app login must be a plain `qr_web` member, or checker-ui refuses to serve.
+- The production app login must be a member of `qr_web` and of nothing else: checker-ui refuses a login with more rights, and one
+  in no role has no access.
 - The e2e stack runs a second `next start` with `MAIL_TRANSPORT=disabled`.
 - Production cannot send email until the `email-provider` feature (SPF/DKIM/DMARC, bounces, EU DPA) lands.
-- Legal review is required before launch for `/privacy`, the consent wording and the retention values.
+- Legal review is required before launch for `/privacy`, the consent wording and the retention values (gate G-11).
 
 ## Alternatives considered
 
