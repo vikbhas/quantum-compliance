@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEnv } from "@/lib/env";
@@ -14,6 +17,16 @@ let t: TestDb;
 let admin: Db;
 const created: string[] = [];
 
+/** An empty database with Supabase's default privileges: anon/authenticated get every new object in public. */
+async function createSupabaseLikeDb(): Promise<TestDb> {
+  const d = await createTestDb({ migrate: false });
+  for (const kind of ["TABLES", "FUNCTIONS", "SEQUENCES"]) {
+    await d.db.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ${kind} TO anon, authenticated`);
+  }
+  await d.db.query("GRANT USAGE ON SCHEMA public TO anon, authenticated");
+  return d;
+}
+
 beforeAll(async () => {
   admin = createDb(loadEnv().DATABASE_URL!, { max: 1 });
   for (const role of ["anon", "authenticated"]) {
@@ -23,13 +36,8 @@ beforeAll(async () => {
       created.push(role);
     }
   }
-  t = await createTestDb({ migrate: false });
-  // Simulate Supabase default privileges: anon/authenticated get every new table...
-  await t.db.query("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated");
-  await t.db.query("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated");
-  await t.db.query("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated");
-  await t.db.query("GRANT USAGE ON SCHEMA public TO anon, authenticated");
-  // ...and the migration run (with roles.sql) must take them away again.
+  t = await createSupabaseLikeDb();
+  // The migration run (with default-privileges.sql and roles.sql) must take the default grants away again.
   await migrate(t.db, { migrationsDir: path.join(DB_DIR, "migrations"), rolesFile: path.join(DB_DIR, "roles.sql") });
   await t.db.query(
     `INSERT INTO check_snapshots (check_id, host, result, created_at, expires_at)
@@ -116,6 +124,125 @@ describe("E1: database roles and RLS", () => {
     } finally {
       await t.db.query("DROP FUNCTION later_scanner_fn()");
       await t.db.query("DROP SEQUENCE later_scanner_seq");
+    }
+  });
+
+  /**
+   * J-2 (SEC-checker-ui-r3-1, DA A-2): objects of a LATER migration are closed on both paths. "fresh"
+   * runs 0001 and 0002 in one migrate() call, so the default privileges must be revoked before any
+   * migration, not after the last one. roles.sql names only the 0001 tables, so nothing else closes them.
+   */
+  it.each(["fresh", "incremental"])("J-2: a later table, view and function are closed on the %s path", async (kind) => {
+    const LATER = `
+      CREATE TABLE later_findings (id int, expires_at timestamptz NOT NULL);
+      CREATE VIEW later_overview AS SELECT id, recipient_key, status FROM report_requests;
+      CREATE FUNCTION later_fn() RETURNS int LANGUAGE sql AS 'SELECT 1';
+      CREATE SEQUENCE later_seq;`;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qr-j2-"));
+    const d = await createSupabaseLikeDb();
+    try {
+      const opts = { migrationsDir: dir, rolesFile: path.join(DB_DIR, "roles.sql") };
+      fs.copyFileSync(path.join(DB_DIR, "migrations", "0001_checker_ui.sql"), path.join(dir, "0001_checker_ui.sql"));
+      if (kind === "incremental") expect(await migrate(d.db, opts)).toEqual(["0001_checker_ui"]);
+      fs.writeFileSync(path.join(dir, "0002_later.sql"), LATER);
+      expect(await migrate(d.db, opts)).toEqual(kind === "fresh" ? ["0001_checker_ui", "0002_later"] : ["0002_later"]);
+
+      const { rows } = await d.db.query<{ held: string }>(
+        `SELECT r.role || ' ' || p.priv || ' ' || o.obj AS held
+           FROM unnest(ARRAY['anon', 'authenticated', 'qr_web', 'qr_maintenance']) AS r(role)
+           CROSS JOIN unnest(ARRAY['later_findings', 'later_overview']) AS o(obj)
+           CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) AS p(priv)
+          WHERE has_table_privilege(r.role, 'public.' || o.obj, p.priv)
+         UNION ALL
+         SELECT r.role || ' EXECUTE later_fn' FROM unnest(ARRAY['anon', 'authenticated', 'qr_web', 'qr_maintenance']) AS r(role)
+          WHERE has_function_privilege(r.role, 'public.later_fn()', 'EXECUTE')
+         UNION ALL
+         SELECT r.role || ' USAGE later_seq' FROM unnest(ARRAY['anon', 'authenticated', 'qr_web', 'qr_maintenance']) AS r(role)
+          WHERE has_sequence_privilege(r.role, 'public.later_seq', 'USAGE')`,
+      );
+      expect(rows.map((r) => r.held)).toEqual([]);
+      // Not only the catalog: the statements themselves are refused.
+      for (const [role, sql] of [
+        ["anon", "SELECT * FROM later_overview"],
+        ["authenticated", "DELETE FROM later_findings"],
+        ["anon", "SELECT later_fn()"],
+        ["qr_web", "SELECT later_fn()"],
+      ] as const) {
+        const attempt = d.db.transaction(async (tx) => {
+          await tx.query(`SET LOCAL ROLE ${role}`);
+          await tx.query(sql);
+        });
+        await expect(attempt, `${role}: ${sql}`).rejects.toMatchObject({ code: "42501" });
+      }
+    } finally {
+      await d.drop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * FU-2 (SEC-checker-ui-fu-2): a login with CREATE on schema public could plant a function that
+   * PostgreSQL prefers to the variadic pg_catalog.format; the next migrate() ran it as the owner.
+   */
+  it.each(["default-privileges.sql and roles.sql", "roles.sql on an already migrated database"])(
+    "SEC-checker-ui-fu-2: a planted public.format(text, text) is never called (%s)",
+    async (kind) => {
+      const d = await createSupabaseLikeDb();
+      try {
+        const opts = { migrationsDir: path.join(DB_DIR, "migrations"), rolesFile: path.join(DB_DIR, "roles.sql") };
+        const incremental = kind.startsWith("roles.sql");
+        if (incremental) await migrate(d.db, opts);
+        await d.db.query(`CREATE FUNCTION public.format(text, text) RETURNS text LANGUAGE plpgsql
+                          AS $$ BEGIN RAISE EXCEPTION 'planted format() was called'; END $$`);
+        // Control: an unqualified call really resolves to the planted function.
+        await expect(d.db.query("SELECT format('%I', 'x'::text)")).rejects.toThrow("planted format() was called");
+        expect(await migrate(d.db, opts)).toEqual(incremental ? [] : ["0001_checker_ui"]);
+      } finally {
+        await d.drop();
+      }
+    },
+  );
+
+  /**
+   * FU-3 / J-7 (SEC-checker-ui-fu-3 case 1): keeps the README and ADR 0003 sentence about extensions
+   * true. The functions of a trusted extension created by a non-superuser belong to the bootstrap
+   * superuser, so the migration owner's default privileges do not close them.
+   */
+  it("SEC-checker-ui-fu-3: with a non-superuser owner, functions of a trusted extension stay executable; the owner's own do not", async () => {
+    const owner = `qr_fu3_${randomBytes(4).toString("hex")}`;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qr-fu3-"));
+    const d = await createTestDb({ migrate: false });
+    let ownerDb: Db | undefined;
+    try {
+      await admin.query(`CREATE ROLE ${owner} LOGIN CREATEROLE NOSUPERUSER NOBYPASSRLS`);
+      await admin.query(`GRANT qr_web, qr_maintenance TO ${owner} WITH ADMIN OPTION`);
+      await admin.query(`ALTER DATABASE ${d.name} OWNER TO ${owner}`);
+      fs.copyFileSync(path.join(DB_DIR, "migrations", "0001_checker_ui.sql"), path.join(dir, "0001_checker_ui.sql"));
+      fs.writeFileSync(
+        path.join(dir, "0002_extension.sql"),
+        "CREATE EXTENSION pgcrypto;\nCREATE FUNCTION own_fn() RETURNS int LANGUAGE sql AS 'SELECT 1';",
+      );
+      const u = new URL(d.url);
+      u.username = owner;
+      u.password = "";
+      ownerDb = createDb(u.toString(), { max: 1 });
+      expect(await migrate(ownerDb, { migrationsDir: dir, rolesFile: path.join(DB_DIR, "roles.sql") })).toEqual(["0001_checker_ui", "0002_extension"]);
+
+      const facts = async (fn: string) =>
+        (
+          await d.db.query<{ mine: boolean; web: boolean; anon: boolean }>(
+            `SELECT pg_get_userbyid(proowner) = $2 AS mine, has_function_privilege('qr_web', oid, 'EXECUTE') AS web,
+                    has_function_privilege('anon', oid, 'EXECUTE') AS anon FROM pg_proc WHERE oid = $1::regprocedure`,
+            [fn, owner],
+          )
+        ).rows[0];
+      expect(await facts("public.gen_random_bytes(integer)")).toEqual({ mine: false, web: true, anon: true });
+      expect(await facts("public.own_fn()")).toEqual({ mine: true, web: false, anon: false });
+    } finally {
+      await ownerDb?.end();
+      await d.drop();
+      await admin.query(`DROP ROLE IF EXISTS ${owner}`);
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 

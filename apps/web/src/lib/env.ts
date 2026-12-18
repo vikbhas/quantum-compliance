@@ -19,16 +19,14 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
  * F-1(b): reserved/placeholder mail domains that can never receive a privacy or takedown request
- * (RFC 2606 / RFC 6761 names). A domain is refused if it IS or ENDS IN one of the TLD labels, or
- * is exactly one of the example second-level domains.
+ * (RFC 2606 / RFC 6761 names, and .alt from RFC 9476). A domain is refused if it IS one of these
+ * names or a subdomain of one (J-6); matching includes the leading dot, so myexample.com is fine.
  */
-const UNDELIVERABLE_TLDS = ["invalid", "example", "test", "localhost"];
-const UNDELIVERABLE_DOMAINS = new Set(["example.com", "example.net", "example.org"]);
+const UNDELIVERABLE_DOMAINS = ["invalid", "example", "test", "localhost", "alt", "example.com", "example.net", "example.org"];
 
 export function isPlaceholderMailDomain(address: string): boolean {
   const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase();
-  if (UNDELIVERABLE_DOMAINS.has(domain)) return true;
-  return UNDELIVERABLE_TLDS.some((tld) => domain === tld || domain.endsWith(`.${tld}`));
+  return UNDELIVERABLE_DOMAINS.some((name) => domain === name || domain.endsWith(`.${name}`));
 }
 
 const HttpUrl = z.url({ protocol: /^https?$/ });

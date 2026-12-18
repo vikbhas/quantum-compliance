@@ -1,10 +1,16 @@
 /**
  * Migration lint (plan §3, CLAUDE.md "retention for every table", M-1(e), L-8; fix F-5 for
  * TE-checker-ui-r2-2 and SEC-checker-ui-r2-3). Used by migrations.test.ts on every file in
- * db/migrations and on db/roles.sql. It is a lint, not a SQL parser: anything it cannot read
- * makes it FAIL (the CREATE TABLE count must equal the number of parsed tables), so a new
- * spelling can never hide a table from the retention / RLS / no-email checks.
+ * db/migrations and on db/roles.sql. It is a lint, not a SQL parser: a CREATE TABLE it recognises
+ * but cannot parse makes it FAIL (the count must equal the number of parsed tables). It does NOT
+ * see every spelling (SELECT INTO, a later ALTER TABLE, comment markers inside quotes, ...), so
+ * the RLS, expires_at, column-name and search_path rules are enforced on the migrated database by
+ * catalog-lint.ts (J-4). Only the '-- retention:' header depends on this file alone, because
+ * comments do not reach the catalog. Do not extend the regexes; extend the catalog check.
  */
+
+/** M-1(e): column names that suggest a stored address, marketing consent or lead. Used here and in catalog-lint.ts. */
+export const FORBIDDEN_COLUMN = /e_?mail|address|recipient$|marketing|consent$|lead/;
 
 export interface ParsedTable {
   /** Unqualified table name: lower-cased unless it was quoted. */

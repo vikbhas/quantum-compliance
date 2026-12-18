@@ -17,7 +17,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   confirmation email whose only variable is the APP_ORIGIN confirm link.
 - First Postgres tables (`db/migrations/0001_checker_ui.sql`), `db/roles.sql` (least-privilege `qr_web` /
   `qr_maintenance`, RLS, nothing for `anon`/`authenticated`), migration runner (`npm run db:migrate`) and the
-  `retention-sweep` BullMQ job (`npm run worker:maintenance`). Every table has `expires_at` and a retention header.
+  `retention-sweep` BullMQ job (`npm run worker:maintenance`). Every table except `schema_migrations` has `expires_at` and a
+  retention header.
 - Limits: shares 20/h, report requests 5/day per client, P-RCPT per recipient (silent), 300 emails/day
   globally, confirm 30/h.
 - Env: `DATABASE_URL` (required in production; `sslmode=verify-full` off-loopback in every environment), `EMAIL_HMAC_KEY`, `MAIL_TRANSPORT`,
@@ -25,6 +26,30 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Tests: `npm run test:int` (Postgres integration, in `npm run dod` and CI), new Playwright specs `landing`, `share`,
   `report-gate`; CI gets a Postgres 17 service pinned by digest.
 - ADR 0003.
+
+### Changed (checker-ui, round 3 follow-up fixes)
+- **J-1:** the startup role guard judges the login (`session_user`) with a membership allowlist: the app login may be a
+  member of `qr_web` only. New refusal reasons `schema_owner` and `extra_membership`; superuser and BYPASSRLS are checked
+  on every role the login can switch to. Local PostgreSQL should be 17.11, like CI.
+- **J-2:** new `db/default-privileges.sql`, applied by `npm run db:migrate` before any migration, so tables, views and
+  functions of later migrations are closed on a fresh database too (it used to run after the last migration).
+- **J-3:** the email, the notice (EN/DE) and `/privacy` say that the pseudonymous code is kept up to **8** days (24 h to
+  confirm plus 7 days), not 7. Notice version `2026-12-v3`. Retention itself is unchanged.
+- **J-4:** `npm run test:int` checks the migrated database catalog (RLS, `expires_at`, column names, views, foreign tables,
+  `search_path`) instead of relying on the text lint alone.
+- **J-5:** the landing page FAQ mentions share links and the PDF only when they are enabled.
+- **J-6:** `PRIVACY_CONTACT_EMAIL` also refuses subdomains of `example.com/.net/.org` and the `.alt` TLD.
+- **J-7:** ADR 0003 documents the scope of the function revoke and adds gates G-11 (first public deployment, owned by the
+  user) and G-12 (ML-DSA certificate line, before share links or mail).
+- **FU-1 / FU-2:** the role guard also refuses a login with REPLICATION (`replication`), CREATEROLE (`createrole`) or CREATE on
+  schema `public` (`schema_create`). A database upgraded from PostgreSQL 14 or earlier needs one-time steps
+  before the next `db:migrate` (`REVOKE`, and a `GRANT` for a non-superuser migration owner), see README.
+  The SQL files call `pg_catalog.format`, so a planted `public.format` no longer runs as the migration owner.
+- **FU-3:** corrected the documented scope of the function revoke: functions of a trusted extension created by a non-superuser
+  stay executable by `PUBLIC`. New gate G-13 (before migration 0002).
+- **Docs (B-1 / B-2):** the README states which role-guard checks cover only the login and the current role; corrected upgrade steps
+  for PostgreSQL 14 or earlier. New gate G-14 (before the first production deployment); G-13 extended. README, ADR 0003 and SQL
+  comments also corrected on logins in no role, the answers after a refusal, `schema_migrations`, CREATEROLE and other grants.
 
 ### Changed (checker-ui, review round 2 fixes)
 - **F-1:** share links are gated in code by `SHARE_LINKS` (`enabled`|`disabled`; **default `disabled` in
@@ -52,7 +77,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ### Changed (checker-ui, review round 1 fixes)
 - **M-1:** removed marketing consent, `email_leads`, `POST /api/v1/leads/unsubscribe`, `/unsubscribe` and
   `X-QR-Unsubscribe-Url`. The email address is no longer stored: `report_requests` keeps only `recipient_key` (HMAC).
-  A request body with `marketingConsent` is 400. Notice version `2026-12-v2`. `qr_web` has DELETE on no table.
+  A request body with `marketingConsent` is 400. Notice version `2026-12-v2`. `qr_web` is granted DELETE on no table.
 - **M-2:** recipient policy P-RCPT: canonical recipient key (`+tag` cut), sliding 7-day window, at most 2 unconfirmed
   and 6 total sends per recipient, confirmed sends leave the strict cap; global ceiling checked first (503); atomic
   Lua reservation released on any failure; row insert and send in one transaction (no orphan rows).

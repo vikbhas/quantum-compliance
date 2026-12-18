@@ -3,11 +3,16 @@ import path from "node:path";
 import type { Db } from "./pool";
 
 /**
- * Minimal forward-only migration runner (ADR 0003). Applies db/migrations/NNNN_name.sql in
- * order, each once, inside one transaction guarded by an advisory lock, then re-applies the
- * idempotent db/roles.sql (grants, roles, RLS policies).
+ * Minimal forward-only migration runner (ADR 0003). Inside one transaction guarded by an advisory
+ * lock: the idempotent db/default-privileges.sql, then db/migrations/NNNN_name.sql in order, each
+ * once, then the idempotent db/roles.sql (grants, roles, RLS policies).
  */
 export const MIGRATION_FILE = /^\d{4}_[a-z0-9_]+\.sql$/;
+/**
+ * J-2: not an option of migrate(), so no caller can forget it. Without it, the objects of a later
+ * migration on a fresh database would keep Supabase's default grants and PUBLIC EXECUTE.
+ */
+const DEFAULT_PRIVILEGES_FILE = path.resolve(__dirname, "../../../../../db/default-privileges.sql");
 const LOCK_ID = 727_001; // arbitrary constant for pg_advisory_xact_lock
 
 // retention: permanent. Holds only migration versions and timestamps (no personal data).
@@ -27,6 +32,8 @@ export async function migrate(db: Db, opts: { migrationsDir: string; rolesFile?:
   const files = listMigrations(opts.migrationsDir);
   return db.transaction(async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock($1)", [LOCK_ID]);
+    // Before schema_migrations and every migration: default privileges bind only later objects.
+    await tx.query(fs.readFileSync(DEFAULT_PRIVILEGES_FILE, "utf8"));
     await tx.query(CREATE_SCHEMA_MIGRATIONS);
     const done = new Set((await tx.query<{ version: string }>("SELECT version FROM schema_migrations")).rows.map((r) => r.version));
     const applied: string[] = [];

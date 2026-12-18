@@ -2,10 +2,10 @@ import { CONSENT_TEXT_VERSION } from "@quantumready/shared";
 import { describe, expect, it } from "vitest";
 import { CONSENT_COPY, consentCopy } from "./consent-copy";
 
-describe("report-gate notice v2026-12-v2 (plan §3, plan change request 9)", () => {
+describe("report-gate notice v2026-12-v3 (plan §3, plan change request 9)", () => {
   it("is versioned with the shared consent version", () => {
     expect(CONSENT_COPY.version).toBe(CONSENT_TEXT_VERSION);
-    expect(CONSENT_TEXT_VERSION).toBe("2026-12-v2");
+    expect(CONSENT_TEXT_VERSION).toBe("2026-12-v3");
   });
 
   it("M-1(a): no marketing consent text exists in either language", () => {
@@ -16,11 +16,11 @@ describe("report-gate notice v2026-12-v2 (plan §3, plan change request 9)", () 
     }
   });
 
-  it("M-1(e): EN notice says the address is not stored and names the 7-day pseudonymous code", () => {
+  it("M-1(e): EN notice says the address is not stored and names the 8-day maximum of the pseudonymous code (J-3)", () => {
     const en = consentCopy("en");
     expect(en.notice).toBe(
       "We will email you a link to download this report. We use your address only to send this one email and do not store it. " +
-        "To limit how often one address can be emailed, we keep a pseudonymous code derived from it for up to 7 days.",
+        "To limit how often one address can be emailed, we keep a pseudonymous code derived from it for up to 8 days.",
     );
     expect(en.privacyLink).toBe("Privacy notice");
   });
@@ -28,7 +28,7 @@ describe("report-gate notice v2026-12-v2 (plan §3, plan change request 9)", () 
   it("DE notice states the same facts", () => {
     const de = consentCopy("de");
     expect(de.notice).toMatch(/nicht gespeichert|speichern sie nicht/i);
-    expect(de.notice).toMatch(/7 Tage/);
+    expect(de.notice).toMatch(/8 Tage/);
     for (const v of Object.values(de)) expect(v).toMatch(/\S/);
   });
 

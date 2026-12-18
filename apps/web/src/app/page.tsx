@@ -1,7 +1,20 @@
 import Link from "next/link";
 import { CheckForm } from "@/components/check-form";
+import { emailEnabled, shareLinksEnabled } from "@/server/checker-ui/deps";
 
-const FAQ: { q: string; a: string }[] = [
+// J-5: SHARE_LINKS and MAIL_TRANSPORT are read from the runtime env, not from the build.
+export const dynamic = "force-dynamic";
+
+/** J-5: one part per launch flag, so the answer never names a feature this deployment does not offer. */
+function retentionAnswer(): string {
+  const parts = ["Results are kept for 24 hours."];
+  if (shareLinksEnabled()) parts.push("If you create a share link, a snapshot of the grade is kept for 30 days.");
+  if (emailEnabled()) parts.push("If you ask for the PDF report, a snapshot of the grade is kept for 30 days.");
+  if (parts.length > 1) parts.push("See the privacy notice for details.");
+  return parts.join(" ");
+}
+
+const faq = (): { q: string; a: string }[] => [
   {
     q: "What does the grade mean?",
     a: "It grades the one TLS connection we negotiated with one address of your domain: protocol version, key exchange and certificate. It is not a grade of your whole server configuration.",
@@ -16,7 +29,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Do you store my results?",
-    a: "Results are kept for 24 hours. If you create a share link or ask for the PDF report, a snapshot of the grade is kept for 30 days. See the privacy notice for details.",
+    a: retentionAnswer(),
   },
 ];
 
@@ -54,7 +67,7 @@ export default function Home() {
       <section className="mt-16" data-testid="faq">
         <h2 className="text-lg font-semibold">FAQ</h2>
         <dl className="mt-4 space-y-4">
-          {FAQ.map((f) => (
+          {faq().map((f) => (
             <div key={f.q}>
               <dt className="font-medium">{f.q}</dt>
               <dd className="mt-1 text-slate-600">{f.a}</dd>

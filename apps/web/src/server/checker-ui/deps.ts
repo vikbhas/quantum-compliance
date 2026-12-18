@@ -19,8 +19,8 @@ import { newConfirmToken, newShareToken } from "./tokens";
  * need Postgres work without it). Covered by the Playwright e2e suite; logic is unit-tested.
  *
  * L-5 (SEC-checker-ui-5): in production the session role is checked once before the first
- * request is served. A superuser, a BYPASSRLS role or a table owner is refused for the life of
- * the process (every request answers 503 busy; one log line). A failed check (DB down) is
+ * request is served. Any login that is more than a plain member of qr_web (J-1) is refused for the
+ * life of the process (every request answers 503 busy; one log line). A failed check (DB down) is
  * retried on the next request.
  */
 let ready: Promise<CheckerUiDeps> | undefined;

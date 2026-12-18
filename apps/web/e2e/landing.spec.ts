@@ -12,12 +12,25 @@ test("landing: hero, check form, what we check / do not do, FAQ, privacy link", 
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.getByTestId("retention-table")).toContainText("48 hours if not confirmed; 7 days after confirmation");
   await expect(page.getByTestId("retention-table")).toContainText("not stored");
+  // J-3: 24 h to confirm + 7 days after confirmation.
+  await expect(page.getByRole("main")).toContainText("for up to 8 days");
   await expect(page.getByTestId("retention-table")).not.toContainText("12 months");
   // L-4 (DA-checker-ui-9): a contact for Art. 17 and domain-owner takedown requests.
   await expect(page.getByTestId("privacy-contact")).toContainText("domain owners to remove a shared grade");
   // F-1(b): the contact is the validated PRIVACY_CONTACT_EMAIL, not the .invalid placeholder.
   await expect(page.getByTestId("privacy-contact-email")).toHaveText(E2E_PRIVACY_CONTACT);
   await expect(page.getByTestId("privacy-contact")).not.toContainText(".invalid");
+});
+
+test("J-5 (TE-checker-ui-r3-4): the FAQ names share links and the PDF only where they are enabled", async ({ page }) => {
+  // Production defaults: SHARE_LINKS unset, MAIL_TRANSPORT=disabled.
+  await page.goto(`${MAIL_DISABLED_ORIGIN}/`);
+  await expect(page.getByTestId("faq")).toContainText("Results are kept for 24 hours.");
+  await expect(page.getByTestId("faq")).not.toContainText(/share link|PDF/i);
+  // The same build with both enabled: the flags are read per request, not at build time.
+  await page.goto(`${APP_ORIGIN}/`);
+  await expect(page.getByTestId("faq")).toContainText("create a share link");
+  await expect(page.getByTestId("faq")).toContainText("ask for the PDF report");
 });
 
 test("D-24: a failed, ungraded check shows 'No grade' and offers no share or PDF", async ({ page }) => {
@@ -51,7 +64,7 @@ test("flow 7: MAIL_TRANSPORT=disabled hides the PDF gate and the API answers 503
   await expect(page.getByTestId("report-gate")).toHaveCount(0);
   const res = await request.post(`${MAIL_DISABLED_ORIGIN}/api/v1/report-requests`, {
     headers: { Origin: MAIL_DISABLED_ORIGIN, "x-forwarded-for": clientIp() },
-    data: { checkId, email: "x@e2e-fixture.eu", locale: "en", consentTextVersion: "2026-12-v2" },
+    data: { checkId, email: "x@e2e-fixture.eu", locale: "en", consentTextVersion: "2026-12-v3" },
   });
   expect(res.status()).toBe(503);
   expect(await res.json()).toEqual({ error: "email_disabled" });

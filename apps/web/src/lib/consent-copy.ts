@@ -1,9 +1,10 @@
 import { CONSENT_TEXT_VERSION, type Locale } from "@quantumready/shared";
 
 /**
- * Notice shown at the PDF report gate (checker-ui plan §3), version 2026-12-v2. The version is
+ * Notice shown at the PDF report gate (checker-ui plan §3), version 2026-12-v3. The version is
  * stored with every report request. Any wording change needs a new version in packages/shared
- * CONSENT_TEXT_VERSION. No marketing consent is collected (plan change request 9).
+ * CONSENT_TEXT_VERSION. The "8 days" is the 24 h to confirm plus 7 days after confirmation
+ * (RETENTION; retention-copy.test.ts, J-3). No marketing consent is collected (plan change request 9).
  */
 export interface ConsentText {
   notice: string;
@@ -20,7 +21,7 @@ export const CONSENT_COPY: { version: typeof CONSENT_TEXT_VERSION; text: Record<
     en: {
       notice:
         "We will email you a link to download this report. We use your address only to send this one email and do not store it. " +
-        "To limit how often one address can be emailed, we keep a pseudonymous code derived from it for up to 7 days.",
+        "To limit how often one address can be emailed, we keep a pseudonymous code derived from it for up to 8 days.",
       privacyLink: "Privacy notice",
       emailLabel: "Email address",
       languageLabel: "Report language",
@@ -32,7 +33,7 @@ export const CONSENT_COPY: { version: typeof CONSENT_TEXT_VERSION; text: Record<
     de: {
       notice:
         "Wir senden Ihnen einen Link zum Herunterladen dieses Berichts. Wir nutzen Ihre Adresse nur für diese eine E-Mail; sie wird nicht gespeichert. " +
-        "Damit eine Adresse nicht beliebig oft angeschrieben werden kann, speichern wir bis zu 7 Tage einen daraus abgeleiteten pseudonymen Code.",
+        "Damit eine Adresse nicht beliebig oft angeschrieben werden kann, speichern wir bis zu 8 Tage einen daraus abgeleiteten pseudonymen Code.",
       privacyLink: "Datenschutzhinweis",
       emailLabel: "E-Mail-Adresse",
       languageLabel: "Sprache des Berichts",

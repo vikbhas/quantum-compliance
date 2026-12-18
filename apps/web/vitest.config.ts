@@ -34,6 +34,7 @@ export default defineConfig({
         // (vitest.int.config.ts, real Postgres, same 90% threshold).
         "src/server/db/pool.ts",
         "src/server/db/migrate.ts",
+        "src/server/db/catalog-lint.ts",
         "src/server/checker-ui/snapshot-store.ts",
         "src/server/checker-ui/share.ts",
         "src/server/checker-ui/report-request.ts",

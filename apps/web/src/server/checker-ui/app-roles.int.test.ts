@@ -28,6 +28,40 @@ function asRole(url: string, role: "qr_web" | "qr_maintenance"): Db {
   return pgDb(pool);
 }
 
+/**
+ * Throwaway roles for the guard tests. Every case connects as its own LOGIN role (trust auth on
+ * loopback in the test cluster), because the guard judges session_user (J-1). Names are hex only:
+ * identifiers cannot be parameters. Roles are cluster-wide, so all of them are dropped afterwards.
+ */
+const roles: string[] = [];
+
+async function role(opts: string): Promise<string> {
+  const r = `qr_f2_${randomBytes(4).toString("hex")}`;
+  await t.db.query(`CREATE ROLE ${r} ${opts}`);
+  roles.push(r);
+  return r;
+}
+/** A LOGIN role with no attributes that is a member of qr_web only: the intended production login. */
+async function webLogin(): Promise<string> {
+  const r = await role("LOGIN NOSUPERUSER NOBYPASSRLS");
+  await t.db.query(`GRANT qr_web TO ${r}`);
+  return r;
+}
+function loginAs(r: string): Db {
+  const u = new URL(t.url);
+  u.username = r;
+  u.password = "";
+  return createDb(u.toString(), { max: 1 });
+}
+async function guardFor(r: string) {
+  const db = loginAs(r);
+  try {
+    return await checkSessionRole(db);
+  } finally {
+    await db.end();
+  }
+}
+
 beforeAll(async () => {
   t = await createTestDb();
   web = asRole(t.url, "qr_web");
@@ -36,7 +70,14 @@ beforeAll(async () => {
 afterAll(async () => {
   await web?.end();
   await maint?.end();
-  await t?.drop();
+  if (t) {
+    for (const tbl of ["report_requests", "share_links"]) await t.db.query(`ALTER TABLE ${tbl} OWNER TO CURRENT_USER`).catch(() => {});
+    for (const r of roles.reverse()) {
+      await t.db.query(`DROP OWNED BY ${r}`).catch(() => {});
+      await t.db.query(`DROP ROLE IF EXISTS ${r}`).catch(() => {});
+    }
+    await t.drop();
+  }
 });
 
 describe("sanity: the connections really run as the app roles", () => {
@@ -51,9 +92,25 @@ describe("sanity: the connections really run as the app roles", () => {
 });
 
 describe("L-5 (SEC-checker-ui-5): startup role guard", () => {
-  it("qr_web is safe: no superuser, no BYPASSRLS, owns no checker-ui table", async () => {
-    expect(await sessionRoleFacts(web)).toEqual({ superuser: false, bypassRls: false, ownedTables: [], excessPrivileges: [] });
-    expect(await checkSessionRole(web)).toEqual({ safe: true });
+  // J-1: a real login. A superuser session after SET ROLE qr_web is refused (it can RESET ROLE).
+  it("a qr_web member login is safe: no superuser, no BYPASSRLS, owns no checker-ui table", async () => {
+    const db = loginAs(await webLogin());
+    try {
+      expect(await sessionRoleFacts(db)).toEqual({
+        superuser: false,
+        bypassRls: false,
+        ownedTables: [],
+        excessPrivileges: [],
+        ownsPublicSchema: false,
+        extraMemberships: [],
+        replication: false,
+        createRole: false,
+        createOnPublicSchema: false,
+      });
+      expect(await checkSessionRole(db)).toEqual({ safe: true });
+    } finally {
+      await db.end();
+    }
   });
 
   it("the migration owner (superuser in this test cluster) is refused", async () => {
@@ -62,53 +119,24 @@ describe("L-5 (SEC-checker-ui-5): startup role guard", () => {
     expect(await checkSessionRole(t.db)).toMatchObject({ safe: false });
   });
 
-  it("a non-superuser role that inherits the table owner is refused as table_owner", async () => {
-    const role = `qr_int_owner_${randomUUID().slice(0, 8)}`;
-    // role is built from hex only; identifiers cannot be parameters.
-    await t.db.query(`CREATE ROLE ${role} NOLOGIN`);
+  it("a non-superuser login that owns a table is refused as table_owner", async () => {
+    const app = await webLogin();
     try {
-      await t.db.query(`ALTER TABLE share_links OWNER TO ${role}`);
-      const verdict = await t.db.transaction(async (tx) => {
-        await tx.query(`SET LOCAL ROLE ${role}`);
-        return checkSessionRole(tx);
-      });
-      expect(verdict).toEqual({ safe: false, reason: "table_owner" });
+      await t.db.query(`ALTER TABLE share_links OWNER TO ${app}`);
+      expect(await guardFor(app)).toEqual({ safe: false, reason: "table_owner" });
     } finally {
       await t.db.query("ALTER TABLE share_links OWNER TO CURRENT_USER");
-      await t.db.query(`DROP ROLE ${role}`);
     }
   });
 });
 
 /**
  * F-2 (R2-ROLE: TE-checker-ui-r2-4, SEC-checker-ui-r2-5a, RED-checker-ui-r2-1): configurations the
- * round-2 guard called safe. Each case logs in as its own throwaway LOGIN role (trust auth on
- * loopback in the test cluster); the roles are dropped afterwards. Role names are hex only.
+ * round-2 guard called safe. Each case logs in as its own throwaway LOGIN role.
  */
 describe("F-2 (R2-ROLE): role guard blind spots and the policy layer", () => {
-  const roles: string[] = [];
   let owner: string;
 
-  async function role(opts: string): Promise<string> {
-    const r = `qr_f2_${randomBytes(4).toString("hex")}`;
-    await t.db.query(`CREATE ROLE ${r} ${opts}`);
-    roles.push(r);
-    return r;
-  }
-  function loginAs(r: string): Db {
-    const u = new URL(t.url);
-    u.username = r;
-    u.password = "";
-    return createDb(u.toString(), { max: 1 });
-  }
-  async function guardFor(r: string) {
-    const db = loginAs(r);
-    try {
-      return await checkSessionRole(db);
-    } finally {
-      await db.end();
-    }
-  }
   async function seedRequest(): Promise<string> {
     const snap = await new PgSnapshotStore(t.db).upsert(loadFixture("grade-a.json", { scanId: randomUUID() }), new Date());
     const id = randomUUID();
@@ -127,30 +155,20 @@ describe("F-2 (R2-ROLE): role guard blind spots and the policy layer", () => {
     owner = await role("NOLOGIN NOSUPERUSER NOBYPASSRLS");
     await t.db.query(`GRANT ${owner} TO CURRENT_USER`);
   });
-  afterAll(async () => {
-    for (const tbl of ["report_requests", "share_links"]) await t.db.query(`ALTER TABLE ${tbl} OWNER TO CURRENT_USER`).catch(() => {});
-    for (const r of roles.reverse()) {
-      await t.db.query(`DROP OWNED BY ${r}`).catch(() => {});
-      await t.db.query(`DROP ROLE IF EXISTS ${r}`).catch(() => {});
-    }
-  });
 
   it("control: a plain LOGIN member of qr_web (like qr_e2e_web) is safe", async () => {
-    const app = await role("LOGIN NOSUPERUSER NOBYPASSRLS");
-    await t.db.query(`GRANT qr_web TO ${app}`);
+    const app = await webLogin();
     expect(await guardFor(app)).toEqual({ safe: true });
   });
 
   it("RED-checker-ui-r2-1 (a) / TE-checker-ui-r2-4 (b): qr_web member + pg_write_all_data is refused as excess_privilege", async () => {
-    const app = await role("LOGIN NOSUPERUSER NOBYPASSRLS");
-    await t.db.query(`GRANT qr_web TO ${app}`);
+    const app = await webLogin();
     await t.db.query(`GRANT pg_write_all_data TO ${app}`);
     expect(await guardFor(app)).toEqual({ safe: false, reason: "excess_privilege" });
   });
 
   it("F-2 policy layer: a qr_web member holding pg_write_all_data still cannot DELETE (no DELETE policy for qr_web)", async () => {
-    const app = await role("LOGIN NOSUPERUSER NOBYPASSRLS");
-    await t.db.query(`GRANT qr_web TO ${app}`);
+    const app = await webLogin();
     await t.db.query(`GRANT pg_write_all_data TO ${app}`);
     const id = await seedRequest();
     const db = loginAs(app);
@@ -173,16 +191,14 @@ describe("F-2 (R2-ROLE): role guard blind spots and the policy layer", () => {
   });
 
   it.each(["TRUNCATE", "REFERENCES", "TRIGGER", "DELETE"])("F-2: a direct %s grant on a checker-ui table is refused as excess_privilege", async (priv) => {
-    const app = await role("LOGIN NOSUPERUSER NOBYPASSRLS");
-    await t.db.query(`GRANT qr_web TO ${app}`);
+    const app = await webLogin();
     await t.db.query(`GRANT ${priv} ON share_links TO ${app}`);
     expect(await guardFor(app)).toEqual({ safe: false, reason: "excess_privilege" });
   });
 
   it("RED-checker-ui-r2-1 (c) / TE-checker-ui-r2-4 (a): NOINHERIT membership in the table owner (SET ROLE) is refused as table_owner", async () => {
     await t.db.query(`ALTER TABLE report_requests OWNER TO ${owner}`);
-    const app = await role("LOGIN NOSUPERUSER NOBYPASSRLS");
-    await t.db.query(`GRANT qr_web TO ${app}`);
+    const app = await webLogin();
     await t.db.query(`GRANT ${owner} TO ${app} WITH INHERIT FALSE`);
     // What the guard protects against: the login can become the owner (RLS off, DDL).
     const db = loginAs(app);
@@ -203,6 +219,217 @@ describe("F-2 (R2-ROLE): role guard blind spots and the policy layer", () => {
     const app = await role("LOGIN NOSUPERUSER NOBYPASSRLS");
     await t.db.query(`GRANT ${owner} TO ${app}`);
     expect(await guardFor(app)).toEqual({ safe: false, reason: "table_owner" });
+  });
+});
+
+/**
+ * J-1 (TE-checker-ui-r3-1, SEC-checker-ui-r3-2, RED-checker-ui-r3-1, DA-checker-ui-r3-1): the guard
+ * judges the LOGIN (session_user) and every role it can become, with a membership allowlist.
+ */
+describe("J-1: the guard judges session_user with a membership allowlist", () => {
+  const superuserSetting = async (db: Db) => (await db.query<{ s: string }>("SELECT current_setting('is_superuser') AS s")).rows[0]!.s;
+
+  it("control: a plain member whose default role is qr_web is safe (with and without the default applied at login)", async () => {
+    const app = await webLogin();
+    await t.db.query(`ALTER ROLE ${app} SET role = 'qr_web'`);
+    expect(await guardFor(app)).toEqual({ safe: true });
+    // PostgreSQL 17.1 does not apply the default role at login; 17.11 (CI) does. Same verdict either way.
+    const db = loginAs(app);
+    try {
+      await db.query("SET ROLE qr_web");
+      expect(await checkSessionRole(db)).toEqual({ safe: true });
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("NOINHERIT member of qr_maintenance (can SET ROLE and delete rows) is refused as extra_membership", async () => {
+    const app = await webLogin();
+    await t.db.query(`GRANT qr_maintenance TO ${app} WITH INHERIT FALSE`);
+    const db = loginAs(app);
+    try {
+      // What the guard protects against: the DELETE privilege is one SET ROLE away.
+      const can = await db.transaction(async (tx) => {
+        await tx.query("SET LOCAL ROLE qr_maintenance");
+        return tx.query<{ ok: boolean }>("SELECT has_table_privilege('public.check_snapshots', 'DELETE') AS ok");
+      });
+      expect(can.rows[0]?.ok).toBe(true);
+      expect(await checkSessionRole(db)).toEqual({ safe: false, reason: "extra_membership" });
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("NOINHERIT member of a BYPASSRLS role is refused as bypassrls", async () => {
+    const bypass = await role("NOLOGIN NOSUPERUSER BYPASSRLS");
+    const app = await webLogin();
+    await t.db.query(`GRANT ${bypass} TO ${app} WITH INHERIT FALSE`);
+    expect(await guardFor(app)).toEqual({ safe: false, reason: "bypassrls" });
+  });
+
+  it("NOINHERIT member of a superuser role is refused as superuser", async () => {
+    const sup = await role("NOLOGIN SUPERUSER");
+    const app = await webLogin();
+    await t.db.query(`GRANT ${sup} TO ${app} WITH INHERIT FALSE`);
+    expect(await guardFor(app)).toEqual({ safe: false, reason: "superuser" });
+  });
+
+  it.each(["pg_execute_server_program", "pg_write_server_files", "pg_read_server_files"])("member of %s is refused as extra_membership", async (p) => {
+    const app = await webLogin();
+    await t.db.query(`GRANT ${p} TO ${app}`);
+    expect(await guardFor(app)).toEqual({ safe: false, reason: "extra_membership" });
+  });
+
+  it("indirect memberships are found too (a NOINHERIT chain)", async () => {
+    const other = await role("NOLOGIN NOSUPERUSER NOBYPASSRLS");
+    const mid = await role("NOLOGIN NOSUPERUSER NOBYPASSRLS");
+    await t.db.query(`GRANT ${other} TO ${mid} WITH INHERIT FALSE`);
+    const app = await webLogin();
+    await t.db.query(`GRANT ${mid} TO ${app} WITH INHERIT FALSE`);
+    const db = loginAs(app);
+    try {
+      expect((await sessionRoleFacts(db)).extraMemberships).toEqual([mid, other].sort());
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("the database owner (so pg_database_owner, the owner of schema public) is refused as schema_owner", async () => {
+    const app = await webLogin();
+    await t.db.query(`ALTER DATABASE ${t.name} OWNER TO ${app}`);
+    try {
+      expect(await guardFor(app)).toEqual({ safe: false, reason: "schema_owner" });
+    } finally {
+      await t.db.query(`ALTER DATABASE ${t.name} OWNER TO CURRENT_USER`);
+    }
+  });
+
+  it("the direct owner of schema public (can DROP tables it does not own) is refused as schema_owner", async () => {
+    const app = await webLogin();
+    await t.db.query(`ALTER SCHEMA public OWNER TO ${app}`);
+    const db = loginAs(app);
+    try {
+      await expect(
+        db.transaction(async (tx) => {
+          await tx.query("DROP TABLE share_links");
+          const { rows } = await tx.query<{ x: string | null }>("SELECT to_regclass('public.share_links')::text AS x");
+          throw new Error(`dropped=${rows[0]!.x === null}`); // roll back
+        }),
+      ).rejects.toThrow("dropped=true");
+      expect(await checkSessionRole(db)).toEqual({ safe: false, reason: "schema_owner" });
+    } finally {
+      await db.end();
+      await t.db.query("ALTER SCHEMA public OWNER TO pg_database_owner");
+    }
+  });
+
+  // Fails without the fix only where the server applies the setting at login: PostgreSQL 17.11 (CI), not 17.1.
+  it("a superuser login with ALTER ROLE ... SET role = 'qr_web' is refused as superuser", async () => {
+    const app = await webLogin();
+    await t.db.query(`ALTER ROLE ${app} SUPERUSER`);
+    await t.db.query(`ALTER ROLE ${app} SET role = 'qr_web'`);
+    expect(await guardFor(app)).toEqual({ safe: false, reason: "superuser" });
+  });
+
+  it("the same case on any server version, with an explicit SET ROLE, is refused as superuser", async () => {
+    const app = await webLogin();
+    await t.db.query(`ALTER ROLE ${app} SUPERUSER`);
+    const db = loginAs(app);
+    try {
+      await db.query("SET ROLE qr_web");
+      expect(await superuserSetting(db)).toBe("off");
+      expect(await checkSessionRole(db)).toEqual({ safe: false, reason: "superuser" });
+      await db.query("SET ROLE NONE");
+      expect(await superuserSetting(db)).toBe("on");
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("a member of qr_web is refused as bypassrls while qr_web itself has BYPASSRLS", async () => {
+    const app = await webLogin();
+    await t.db.query("ALTER ROLE qr_web BYPASSRLS");
+    try {
+      expect(await guardFor(app)).toEqual({ safe: false, reason: "bypassrls" });
+    } finally {
+      await t.db.query("ALTER ROLE qr_web NOBYPASSRLS"); // cluster-wide role
+    }
+    expect(await guardFor(app)).toEqual({ safe: true });
+  });
+
+  it("a role the session switched to is judged too (table privileges of current_user)", async () => {
+    const app = await webLogin();
+    await t.db.query(`GRANT qr_maintenance TO ${app} WITH INHERIT FALSE`);
+    const db = loginAs(app);
+    try {
+      await db.query("SET ROLE qr_maintenance");
+      expect(await checkSessionRole(db)).toEqual({ safe: false, reason: "excess_privilege" });
+    } finally {
+      await db.end();
+    }
+  });
+});
+
+/**
+ * FU-1 / FU-2 (SEC-checker-ui-fu-1, SEC-checker-ui-fu-2): rights that bypass the grants without any
+ * extra membership. Logical decoding ignores RLS; an object planted in schema public can be run by
+ * the migration owner.
+ */
+describe("FU-1 / FU-2: replication, createrole and schema_create", () => {
+  it.each([
+    ["REPLICATION", "replication"],
+    ["CREATEROLE", "createrole"],
+  ])("SEC-checker-ui-fu-1 / fu-2: a qr_web member with %s is refused as %s", async (attribute, reason) => {
+    const app = await webLogin();
+    expect(await guardFor(app)).toEqual({ safe: true }); // control: the same login without the attribute
+    await t.db.query(`ALTER ROLE ${app} ${attribute}`);
+    expect(await guardFor(app)).toEqual({ safe: false, reason });
+  });
+
+  it.each([
+    ["REPLICATION", "replication"],
+    ["CREATEROLE", "createrole"],
+  ])("SEC-checker-ui-fu-1 / fu-2: %s on qr_web itself counts too (one SET ROLE away)", async (attribute, reason) => {
+    const app = await webLogin();
+    await t.db.query(`ALTER ROLE qr_web ${attribute}`);
+    try {
+      expect(await guardFor(app)).toEqual({ safe: false, reason });
+    } finally {
+      await t.db.query(`ALTER ROLE qr_web NO${attribute}`); // cluster-wide role
+    }
+    expect(await guardFor(app)).toEqual({ safe: true });
+  });
+
+  it("SEC-checker-ui-fu-2: CREATE on schema public granted to the login is refused as schema_create", async () => {
+    const app = await webLogin();
+    await t.db.query(`GRANT CREATE ON SCHEMA public TO ${app}`);
+    expect(await guardFor(app)).toEqual({ safe: false, reason: "schema_create" });
+  });
+
+  it("SEC-checker-ui-fu-2: CREATE on schema public held only by the current role is refused as schema_create", async () => {
+    const app = await role("LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS");
+    await t.db.query(`GRANT qr_web TO ${app} WITH INHERIT FALSE`);
+    await t.db.query("GRANT CREATE ON SCHEMA public TO qr_web");
+    const db = loginAs(app);
+    try {
+      await db.query("SET ROLE qr_web");
+      expect(await checkSessionRole(db)).toEqual({ safe: false, reason: "schema_create" });
+    } finally {
+      await db.end();
+      await t.db.query("REVOKE CREATE ON SCHEMA public FROM qr_web");
+    }
+  });
+
+  // The state of a database upgraded from PostgreSQL 14 or earlier: PUBLIC keeps CREATE on schema public.
+  it("SEC-checker-ui-fu-2: CREATE granted to PUBLIC is refused as schema_create until the documented REVOKE", async () => {
+    const app = await webLogin();
+    await t.db.query("GRANT CREATE ON SCHEMA public TO PUBLIC");
+    try {
+      expect(await guardFor(app)).toEqual({ safe: false, reason: "schema_create" });
+    } finally {
+      await t.db.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
+    }
+    expect(await guardFor(app)).toEqual({ safe: true });
   });
 });
 

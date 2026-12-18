@@ -33,7 +33,7 @@ function newRequest(token: string) {
     snapshotId,
     recipientKey: "a".repeat(64),
     locale: "en" as const,
-    consentTextVersion: "2026-12-v2",
+    consentTextVersion: "2026-12-v3",
     confirmTokenHash: hashToken(token),
   };
 }

@@ -22,7 +22,8 @@ scripts/           Shared scripts (semgrep gate)
 
 ## Prerequisites
 
-Node 20.9+ (22 recommended, see `.nvmrc`), Go 1.26+, Redis >= 7.0, single shard (no cluster), Postgres 17, OpenSSL 3.5+ (integration
+Node 20.9+ (22 recommended, see `.nvmrc`), Go 1.26+, Redis >= 7.0, single shard (no cluster), PostgreSQL 17.11 (the
+version of the CI image; 17.1 behaves differently for `ALTER ROLE ... SET role` at login), OpenSSL 3.5+ (integration
 cross-check), semgrep, govulncheck, gitleaks, Playwright browsers (`npx playwright install chromium`).
 
 ## Getting started
@@ -141,11 +142,13 @@ Design: [ADR 0003](docs/adr/0003-checker-ui.md), plan: [docs/plans/checker-ui.md
 - **Share links are off in production by default** (`SHARE_LINKS` unset = `disabled`): no share button,
   `POST /api/v1/shares` answers 503 `share_disabled`, `/g/*` and its OG image answer 404. Do not set
   `SHARE_LINKS=enabled` in production before the preconditions in ADR 0003 "Preconditions for `SHARE_LINKS=enabled`
-  in production" (G-7, G-9, G-10) are met; that is a product decision for the owner, recorded in
+  in production" (G-7, G-9, G-10, G-12) are met; that is a product decision for the owner, recorded in
   `docs/decisions/checker-ui.md`.
 - `/privacy` shows `PRIVACY_CONTACT_EMAIL` (privacy questions, Art. 17 and takedown requests). Production refuses to
-  start without it, or with a reserved/placeholder domain (`.invalid`, `.example`, `.test`, `.localhost`,
-  `example.com/.net/.org`).
+  start without it, or with a reserved/placeholder domain (`.invalid`, `.example`, `.test`, `.localhost`, `.alt`,
+  `example.com/.net/.org`, subdomains included).
+- **Before the first public deployment** (also for the free checker alone) gate **G-11** in ADR 0003 §8 must be closed by
+  the owner: controller, legal basis and data-subject rights on `/privacy`, legal review, and a test message to the contact.
 
 Checker-ui environment variables (all validated in `apps/web/src/lib/env.ts`; see `.env.example`):
 
@@ -162,26 +165,85 @@ Checker-ui environment variables (all validated in `apps/web/src/lib/env.ts`; se
 Processes and setup (Postgres 17, EU region in production):
 
 ```bash
-DATABASE_URL=postgres://localhost:5432/quantumready npm run db:migrate -w @quantumready/web   # migrations + db/roles.sql
+DATABASE_URL=postgres://localhost:5432/quantumready npm run db:migrate -w @quantumready/web   # default privileges, migrations, roles
 npm run worker:maintenance -w @quantumready/web   # retention sweep every 15 min (qr_maintenance role)
 ```
 
-`db/roles.sql` creates `qr_web` (SELECT/INSERT/UPDATE, DELETE on no table) and `qr_maintenance`
-(SELECT/DELETE) as NOLOGIN roles, enables RLS with policies for those two roles only (`qr_web` has one policy each
-for SELECT, INSERT and UPDATE and none for DELETE), and revokes everything from `PUBLIC`, `anon` and `authenticated`
-(also as default privileges for tables, functions and sequences created later; new functions are not executable by
-`PUBLIC`). Default privileges apply to objects created by the role that set them, so **migrations must run as the
-role that ran `db/roles.sql`** (the migration owner; `npm run db:migrate` runs both). Grant login (or map your
-pooler user) outside the repository. **The production app refuses to serve** checker-ui requests (503 `busy`, log
-`checker_ui_refused`) if its session role is a superuser, has BYPASSRLS, is a member (with or without INHERIT) of
-the owner of a checker-ui table, or holds DELETE, TRUNCATE, REFERENCES or TRIGGER on one (for example through
-`pg_write_all_data` or `qr_maintenance`): give the app a login that is only a member of `qr_web`.
+`npm run db:migrate` runs, in one transaction: `db/default-privileges.sql`, the migrations, `db/roles.sql`.
+
+- `db/roles.sql` creates `qr_web` (granted SELECT/INSERT/UPDATE, DELETE on no table) and `qr_maintenance` (SELECT/DELETE) as
+  NOLOGIN roles, enables RLS policies for those two roles only (`qr_web` has one policy each for SELECT, INSERT and
+  UPDATE and none for DELETE), and revokes everything on the existing tables from `PUBLIC`, `anon` and `authenticated`.
+  It does not remove other grants to these roles, such as a DELETE granted by hand (with no DELETE policy, `qr_web` still
+  deletes no row).
+- A migration owner that is not a superuser needs CREATEROLE as long as these two roles do not exist in the cluster. Without it,
+  `db:migrate` fails and logs only `failed`.
+- `db/default-privileges.sql` does the same for objects created later: new tables, views, functions and sequences in
+  `public` are not granted to `anon`/`authenticated`, and new functions are not executable by `PUBLIC`. It runs before the
+  migrations, so it also holds on a fresh database. Default privileges apply only to objects created by the role that set
+  them, so **migrations must run as the role that ran `db/default-privileges.sql`** (the migration owner).
+- The function revoke covers functions **owned by** the migration owner, in every schema. If the app needs one, its
+  migration must say so: `GRANT EXECUTE ON FUNCTION name(args) TO qr_web`. Do not give the default back to `PUBLIC`; the
+  next `db:migrate` revokes it again.
+- It covers extension functions only if the migration owner owns them. A trusted extension created by a non-superuser has
+  functions owned by the bootstrap superuser, and they **stay executable** by `PUBLIC`, `anon` and `qr_web` included. A
+  migration that creates an extension must revoke and grant EXECUTE on them explicitly, or a role that can do so must
+  create the extension (a `REVOKE` by a role that does not own the functions only prints a warning).
+- The revokes for `anon`/`authenticated` are per schema. They do not undo a **global** default grant to those roles.
+- The behaviour on Supabase is unverified. Check it once in staging: `SELECT * FROM pg_default_acl`, and the owner of each
+  extension's functions.
+
+Grant login (or map your pooler user) outside the repository. **Give the app a login that is a member of `qr_web` and of
+nothing else.** The production app refuses a login that has more rights and logs `checker_ui_refused` with the reason (listed in
+ADR 0003 §1). The checker-ui API and the OG image answer 503, and the `/g/{token}` page says "temporarily unavailable" with
+status 200 (while share links are disabled, the share routes answer as described above). A login in no role is not refused: it has no
+access, and its queries fail with `permission denied`. The guard checks:
+
+- for **the login (`session_user`) and every role it could switch to**, with or without INHERIT: superuser, BYPASSRLS, ownership
+  of a checker-ui table or of schema `public`, REPLICATION (`replication`), CREATEROLE (`createrole`), and any membership
+  besides `qr_web`;
+- for **the login and the current role only**: excess table privileges (DELETE, TRUNCATE, REFERENCES, TRIGGER) and CREATE on schema
+  `public` (`schema_create`). Such a right granted to `qr_web` itself is not detected for a NOINHERIT login (gate G-14).
+
+**Database upgraded from PostgreSQL 14 or earlier:** there `PUBLIC` usually still has CREATE on schema `public`, so the app
+refuses with reason `schema_create`. Do these steps in `psql`, in this order, **before** the next `db:migrate`:
+
+1. As the owner of schema `public` or a superuser, take CREATE away from everyone who is not trusted:
+
+   ```sql
+   REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+   ```
+
+   Also revoke direct grants from every role that is not trusted: `REVOKE CREATE ON SCHEMA public FROM <role>;` and
+   `REVOKE CREATE ON DATABASE <database> FROM <role>;`.
+2. If the migration owner is not a superuser and does not own the schema, it may have had CREATE only through `PUBLIC`. Grant it
+   directly, as the same role as in step 1: `GRANT CREATE ON SCHEMA public TO <migration owner>;`. Otherwise `db:migrate`
+   fails with `permission denied for schema public`, and its log says only `failed`.
+3. Check the result with `\dn+ public` and `\l+`: only trusted roles may have `C` (an entry that starts with `=` is
+   `PUBLIC`). A `REVOKE` by the wrong role changes nothing and only prints a warning.
+4. List the objects in `public` with their owners and remove those you do not know. The revoke does not remove them, and
+   `db:migrate` could run them as the migration owner. Keep the first line: without it, the query could call a planted object.
+
+   ```sql
+   SET search_path = pg_catalog, pg_temp;
+   SELECT pg_describe_object(d.classid, d.objid, 0) AS object,
+          coalesce(pg_get_userbyid(o.refobjid)::text, '(bootstrap superuser)') AS owner
+     FROM pg_depend d
+     LEFT JOIN pg_shdepend o ON o.classid = d.classid AND o.objid = d.objid AND o.deptype = 'o'
+          AND o.dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+    WHERE d.refclassid = 'pg_namespace'::regclass AND d.refobjid = 'public'::regnamespace
+      AND NOT EXISTS (SELECT 1 FROM pg_depend e
+                       WHERE e.classid = d.classid AND e.objid = d.objid AND e.deptype = 'e')
+    ORDER BY 2, 1;
+   ```
+
+Then restart the app: a refusal lasts for the life of the process.
 
 `DATABASE_URL` is validated in every `NODE_ENV` (web, migrations, maintenance worker): only `sslmode`, `sslrootcert`
 (absolute path), `application_name` and `connect_timeout` are allowed, each once; any non-loopback host needs
 `sslmode=verify-full`. For Supabase use `...?sslmode=verify-full&sslrootcert=/abs/path/to/supabase-ca.crt`.
 
-### Retention (every table has `expires_at`; `retention-sweep` deletes expired rows)
+### Retention (every table except `schema_migrations` has `expires_at`; `retention-sweep` deletes expired rows)
 
 | Data | Retention |
 | --- | --- |
@@ -234,7 +296,7 @@ resolve, so no restart is needed. Record the takedown outside the product databa
 | `npm run lint` | ESLint (Next + typescript-eslint), zero warnings |
 | `npm run typecheck` | `tsc --noEmit` in every workspace |
 | `npm test` | Vitest with coverage thresholds |
-| `npm run test:int` | Postgres + Redis integration tests (`*.int.test.ts`): migrations from empty, SQL stores (also as `qr_web` with RLS on), roles/RLS (`anon` denied), the startup role guard, retention sweep, the P-RCPT Lua ledger, 90% coverage on that code. Needs `DATABASE_URL` of a superuser on a Postgres 17 server (one throwaway database per test file) and Redis at `REDIS_URL` (default 127.0.0.1:6379; keys `qr_int:*`) |
+| `npm run test:int` | Postgres + Redis integration tests (`*.int.test.ts`): migrations from empty, SQL stores (also as `qr_web` with RLS on), roles/RLS (`anon` denied, also on objects of later migrations), the catalog check of the migrated schema, the startup role guard, retention sweep, the P-RCPT Lua ledger, 90% coverage on that code. Needs `DATABASE_URL` of a superuser on a PostgreSQL 17.11 server (as in CI) (one throwaway database per test file) and Redis at `REDIS_URL` (default 127.0.0.1:6379; keys `qr_int:*`) |
 | `npm run e2e` | Playwright against a production build (two servers: outbox mail and `SHARE_LINKS=enabled` on :3100; the production defaults, mail disabled and `SHARE_LINKS` unset, on :3101), the consumer and the `qr_e2e` Go worker. Needs Redis on 127.0.0.1:6379 (uses DB 15) and Postgres on 127.0.0.1:5432 with a trust-auth role and database `qr_e2e` (CI service; locally `CREATE ROLE qr_e2e LOGIN CREATEROLE; CREATE DATABASE qr_e2e OWNER qr_e2e;`). The app under test logs in as `qr_e2e_web`, a member of `qr_web` (global-setup creates it; locally, as a superuser, `CREATE ROLE qr_e2e_web LOGIN; GRANT qr_web TO qr_e2e_web;` once) |
 | `npm run go:vet` / `go:test` / `go:coverage` | `go vet` (also with `-tags qr_e2e`), `go test ./... -race`, coverage gate (>= 90% on `internal/`) |
 | `npm run go:e2e-check` | production `tlsworker` contains no `qr_e2e` test seam |

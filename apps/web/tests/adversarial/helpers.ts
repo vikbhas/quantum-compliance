@@ -62,6 +62,6 @@ export const reportBody = (email: string, over: Record<string, unknown> = {}) =>
   checkId: CHECK,
   email,
   locale: "en",
-  consentTextVersion: "2026-12-v2",
+  consentTextVersion: "2026-12-v3",
   ...over,
 });

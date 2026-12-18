@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { MIGRATION_FILE, listMigrations } from "./migrate";
-import { countCreateTables, lintSql, parseTables as tables, securityDefinerProblems, stripSqlComments } from "./migration-lint";
+import { FORBIDDEN_COLUMN, countCreateTables, lintSql, parseTables as tables, securityDefinerProblems, stripSqlComments } from "./migration-lint";
 
 const DB_DIR = path.resolve(__dirname, "../../../../../db");
 const MIGRATIONS = path.join(DB_DIR, "migrations");
@@ -40,10 +40,20 @@ describe("migration lint (plan §3: every table has a retention header and expir
       }
     }
     expect(roles).toMatch(/ARRAY\['anon', 'authenticated'\]/);
-    // SEC-checker-ui-9: future tables are not granted to anon/authenticated by default privileges.
-    expect(roles).toContain("'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM %I'");
     // No password or LOGIN with a secret in the repository.
     expect(roles).not.toMatch(/\bPASSWORD\b|CREATE ROLE \w+ (WITH )?LOGIN/);
+  });
+
+  it("L-8 / F-6 / J-2: the default privileges live in default-privileges.sql (applied before any migration), not in roles.sql", () => {
+    const defaults = stripSqlComments(fs.readFileSync(path.join(DB_DIR, "default-privileges.sql"), "utf8"));
+    expect(defaults).toMatch(/ARRAY\['anon', 'authenticated'\]/);
+    for (const kind of ["TABLES", "FUNCTIONS", "SEQUENCES"]) {
+      expect(defaults).toContain(`'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ${kind} FROM %I'`);
+    }
+    // Plan change request 12: PUBLIC's built-in EXECUTE can only be removed by the global form.
+    expect(defaults).toMatch(/^ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;$/m);
+    expect(defaults).not.toMatch(/\bGRANT\b/);
+    expect(stripSqlComments(fs.readFileSync(path.join(DB_DIR, "roles.sql"), "utf8"))).not.toMatch(/DEFAULT PRIVILEGES/);
   });
 
   it("M-1(e): no table stores an email address or marketing consent", () => {
@@ -54,7 +64,7 @@ describe("migration lint (plan §3: every table has a retention header and expir
           .split("\n")
           .map((l) => /^\s*([a-z_]+)\s/.exec(l)?.[1])
           .filter((c): c is string => Boolean(c) && c !== "CHECK");
-        for (const c of columns) expect(c, `${f}: ${t.name}.${c}`).not.toMatch(/e_?mail|address|recipient$|marketing|consent$|lead/);
+        for (const c of columns) expect(c, `${f}: ${t.name}.${c}`).not.toMatch(FORBIDDEN_COLUMN);
       }
       const code = sql.replace(/--.*$/gm, "");
       expect(code, f).not.toMatch(/\bemail_leads\b|\bmarketing_consent\b|\bemail\b/);

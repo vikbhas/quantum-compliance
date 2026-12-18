@@ -1,5 +1,5 @@
 -- Migration 0001: checker-ui (docs/plans/checker-ui.md §3, docs/adr/0003-checker-ui.md).
--- Every table has an expires_at column and a "-- retention:" header (lint-tested in
+-- Every table in this file has an expires_at column and a "-- retention:" header (lint-tested in
 -- apps/web/src/server/db/migrations.test.ts). The retention sweep
 -- (apps/web/src/server/retention/sweep.ts, every 15 min) deletes rows WHERE expires_at < now.
 -- Grants, roles and RLS policies: db/roles.sql (applied after every migration run).
@@ -49,7 +49,7 @@ CREATE TABLE report_requests (
 CREATE INDEX report_requests_snapshot_id ON report_requests (snapshot_id);
 CREATE INDEX report_requests_expires_at ON report_requests (expires_at);
 
--- E1: RLS on every table. Policies exist only for the app roles (db/roles.sql);
+-- E1: RLS on every table in this file. Policies exist only for the app roles (db/roles.sql);
 -- PUBLIC, anon and authenticated have no policy and no grant.
 ALTER TABLE check_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE share_links ENABLE ROW LEVEL SECURITY;

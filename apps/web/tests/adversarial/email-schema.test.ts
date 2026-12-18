@@ -72,11 +72,11 @@ describe("EmailSchema: real-world-style addresses (must accept)", () => {
 });
 
 describe("ReportRequestSchema: structural abuse", () => {
-  const base = { checkId: "0b8f4f3e-1c2d-4e5f-9a0b-0000000000a1", email: "a@example.com", locale: "en", consentTextVersion: "2026-12-v2" };
+  const base = { checkId: "0b8f4f3e-1c2d-4e5f-9a0b-0000000000a1", email: "a@example.com", locale: "en", consentTextVersion: "2026-12-v3" };
   it.each([
     ["array email", { ...base, email: ["a@example.com", "b@example.com"] }],
     ["marketingConsent present", { ...base, marketingConsent: false }],
-    ["__proto__ key", JSON.parse(`{"checkId":"${base.checkId}","email":"a@example.com","locale":"en","consentTextVersion":"2026-12-v2","__proto__":{"x":1}}`)],
+    ["__proto__ key", JSON.parse(`{"checkId":"${base.checkId}","email":"a@example.com","locale":"en","consentTextVersion":"2026-12-v3","__proto__":{"x":1}}`)],
     ["uppercase locale", { ...base, locale: "DE" }],
     ["checkId with braces", { ...base, checkId: `{${base.checkId}}` }],
   ])("rejects %s", (_n, body) => {

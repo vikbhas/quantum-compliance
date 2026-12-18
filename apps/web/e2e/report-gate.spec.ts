@@ -4,7 +4,7 @@ import { extractPdfText } from "../src/server/report-pdf/testing";
 import { APP_ORIGIN } from "./constants";
 import { clientIp, confirmLinkFor, dumpAllTables, e2eEmail, outboxFor, outboxRaw, requestRow, seedResult } from "./helpers";
 
-const VERSION = "2026-12-v2";
+const VERSION = "2026-12-v3";
 
 async function requestReport(page: Page, checkId: string, email: string, opts: { locale?: "en" | "de" } = {}) {
   await page.goto(`/check/${checkId}`);

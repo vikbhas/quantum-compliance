@@ -252,3 +252,19 @@ digest, migrate before e2e), `playwright.config.ts`, `README.md` (Art. 17 runboo
     second e2e server (port 3101) now runs with the production defaults for both gates (mail disabled, `SHARE_LINKS`
     unset), so flow 7 no longer asserts that the share button is shown there. New small files:
     `components/result-actions.tsx` (share + PDF actions, unit-testable), route/page unit tests under `src/app`.
+
+## Plan change requests (builder, round 3 follow-up: fixes J-1 to J-7)
+
+14. **J-2: `migrate()` always applies `db/default-privileges.sql`.** The verdict says that `migrate()` applies the file; it
+    is a constant path in `migrate.ts`, not an option like `rolesFile`, so that no caller (CLI, tests, e2e setup) can skip it.
+15. **J-1: two older guard tests now use real logins.** Besides "qr_web is safe" (named in the verdict), the test for a role
+    that owns a table also ran through a superuser session with `SET LOCAL ROLE`. The new guard correctly calls such a
+    session `superuser`, so the test logs in as the owning role and still expects `table_owner`.
+16. **J-3: item 9 above is historical.** It says `2026-12-v2` and "up to 7 days"; the current values are `2026-12-v3` and
+    "up to 8 days". The retention periods did not change.
+17. **New files:** `db/default-privileges.sql`, `server/db/catalog-lint.ts` (J-4; covered by `npm run test:int`),
+    `server/db/catalog-lint.int.test.ts`, `server/checker-ui/retention-copy.test.ts`, `app/page.test.tsx`.
+18. **FU-2 leaves one call of the same kind in `migrate.ts` (not changed; for the judge).** The verdict orders `pg_catalog.format` in the
+    two SQL files. `migrate()` also runs `SELECT pg_advisory_xact_lock($1)` unqualified with an untyped parameter. On 17.11 a planted
+    `public.pg_advisory_xact_lock(text)` is preferred and ran as the migration owner. Proposed fix: `pg_catalog.pg_advisory_xact_lock($1)` and
+    the same test. Two weaker cases are in `.reviews/checker-ui/follow-up/build-log.md` (Pass 2).

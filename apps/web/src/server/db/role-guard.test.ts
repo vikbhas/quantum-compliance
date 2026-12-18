@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { judgeSessionRole } from "./role-guard";
+import { judgeSessionRole, type SessionRoleFacts } from "./role-guard";
 
-const base = { superuser: false, bypassRls: false, ownedTables: [] as string[], excessPrivileges: [] as string[] };
+const base: SessionRoleFacts = {
+  superuser: false,
+  bypassRls: false,
+  ownedTables: [],
+  excessPrivileges: [],
+  ownsPublicSchema: false,
+  extraMemberships: [],
+  replication: false,
+  createRole: false,
+  createOnPublicSchema: false,
+};
 
 describe("L-5 (SEC-checker-ui-5): the web app's session role", () => {
   it("is safe only without superuser, BYPASSRLS and table ownership", () => {
@@ -20,5 +30,23 @@ describe("L-5 (SEC-checker-ui-5): the web app's session role", () => {
       safe: false,
       reason: "table_owner",
     });
+  });
+
+  it("J-1: owning schema public or any membership besides qr_web is refused, after the older reasons", () => {
+    expect(judgeSessionRole({ ...base, ownsPublicSchema: true })).toEqual({ safe: false, reason: "schema_owner" });
+    expect(judgeSessionRole({ ...base, extraMemberships: ["pg_execute_server_program"] })).toEqual({ safe: false, reason: "extra_membership" });
+    expect(judgeSessionRole({ ...base, ownsPublicSchema: true, extraMemberships: ["x"] })).toEqual({ safe: false, reason: "schema_owner" });
+    expect(judgeSessionRole({ ...base, excessPrivileges: ["share_links:DELETE"], ownsPublicSchema: true, extraMemberships: ["x"] })).toEqual({
+      safe: false,
+      reason: "excess_privilege",
+    });
+  });
+
+  it("FU-1 / FU-2: REPLICATION, CREATEROLE and CREATE on schema public are refused, in this order, after extra_membership", () => {
+    const all = { ...base, replication: true, createRole: true, createOnPublicSchema: true };
+    expect(judgeSessionRole({ ...all, extraMemberships: ["x"] })).toEqual({ safe: false, reason: "extra_membership" });
+    expect(judgeSessionRole(all)).toEqual({ safe: false, reason: "replication" });
+    expect(judgeSessionRole({ ...all, replication: false })).toEqual({ safe: false, reason: "createrole" });
+    expect(judgeSessionRole({ ...base, createOnPublicSchema: true })).toEqual({ safe: false, reason: "schema_create" });
   });
 });
