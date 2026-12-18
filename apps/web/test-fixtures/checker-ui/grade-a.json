@@ -1,0 +1,46 @@
+{
+  "scanId": "0b8f4f3e-1c2d-4e5f-9a0b-0000000000a1",
+  "kind": "tls-public",
+  "status": "completed",
+  "target": "pq.example.com",
+  "startedAt": "2026-12-14T12:00:00.000Z",
+  "finishedAt": "2026-12-14T12:00:02.000Z",
+  "grade": "A",
+  "findings": [
+    {
+      "id": "tls.cert.quantum-vulnerable-key",
+      "ruleId": "tls.cert.quantum-vulnerable-key",
+      "source": "tls",
+      "algorithm": "ECDSA",
+      "keySizeBits": 256,
+      "quantumRisk": "vulnerable",
+      "severity": "medium",
+      "title": "Certificate key is breakable by a quantum computer",
+      "location": {
+        "kind": "endpoint",
+        "host": "pq.example.com",
+        "port": 443
+      },
+      "evidence": "publicKeyAlgorithm=ECDSA keySizeBits=256",
+      "remediation": "Track PQ certificate support (ML-DSA) in the WebPKI and plan the switch; no publicly trusted PQ certificates exist yet, so this does not lower the grade."
+    }
+  ],
+  "tls": {
+    "tlsVersion": "1.3",
+    "cipherSuite": "TLS_AES_128_GCM_SHA256",
+    "kexGroup": "X25519MLKEM768",
+    "kexGroupId": 4588,
+    "x25519mlkem768": true,
+    "cert": {
+      "publicKeyAlgorithm": "ECDSA",
+      "keySizeBits": 256,
+      "signatureAlgorithm": "ECDSA-SHA256",
+      "notBefore": "2026-11-01T00:00:00Z",
+      "notAfter": "2027-02-01T00:00:00Z",
+      "chainValid": true,
+      "hostnameMatch": true
+    },
+    "resolvedFamily": "ipv4"
+  },
+  "gradeReasons": []
+}

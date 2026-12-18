@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadEnv, parseEnv } from "./env";
+import { loadEnv, parseEnv, parseMaintenanceEnv } from "./env";
 
 const KEY = "k".repeat(32);
 const TOKEN = "t".repeat(32);
@@ -10,6 +10,8 @@ const prod = {
   TLS_WORKER_TOKEN: TOKEN,
   RATE_LIMIT_HMAC_KEY: KEY,
   TRUSTED_PROXY_HOPS: "1",
+  DATABASE_URL: "postgres://qr_web@db.internal:5432/quantumready?sslmode=verify-full",
+  PRIVACY_CONTACT_EMAIL: "privacy@e2e-fixture.eu",
 };
 
 describe("parseEnv", () => {
@@ -178,8 +180,195 @@ describe("parseEnv", () => {
     });
   });
 
+  describe("checker-ui: database and mail", () => {
+    it("defaults: mail disabled, random EMAIL_HMAC_KEY outside production, no DATABASE_URL", () => {
+      const env = parseEnv({});
+      expect(env.MAIL_TRANSPORT).toBe("disabled");
+      expect(env.DATABASE_URL).toBeUndefined();
+      expect(env.EMAIL_HMAC_KEY).toHaveLength(64);
+      expect(parseEnv({}).EMAIL_HMAC_KEY).not.toBe(env.EMAIL_HMAC_KEY);
+      expect(env.MAIL_FROM).toMatch(/@/);
+    });
+
+    it("production requires DATABASE_URL", () => {
+      const env: Record<string, string> = { ...prod };
+      delete env.DATABASE_URL;
+      expect(() => parseEnv(env)).toThrowError(/DATABASE_URL/);
+    });
+
+    it.each(["mysql://db/x", "http://db/x", "not a url"])("rejects DATABASE_URL %s", (url) => {
+      expect(() => parseEnv({ DATABASE_URL: url })).toThrowError(/DATABASE_URL/);
+    });
+
+    it.each([
+      "postgres://qr@127.0.0.1:5432/qr",
+      "postgresql://qr@localhost/qr",
+      "postgres://qr@[::1]/qr",
+      "postgres://qr@db.internal/qr?sslmode=verify-full",
+    ])("production accepts DATABASE_URL %s", (url) => {
+      expect(parseEnv({ ...prod, DATABASE_URL: url }).DATABASE_URL).toBe(url);
+    });
+
+    it.each([
+      "postgres://qr@db.internal/qr",
+      "postgres://qr@db.internal/qr?sslmode=disable",
+      "postgres://qr@db.internal/qr?sslmode=prefer",
+      "postgres://qr@db.internal/qr?sslmode=allow",
+      "postgres://qr@10.0.0.9/qr?sslmode=no-verify",
+      "postgres://qr@db.internal/qr?sslmode=require",
+    ])("production: DATABASE_URL TLS required off-loopback, rejects %s", (url) => {
+      expect(() => parseEnv({ ...prod, DATABASE_URL: url })).toThrowError(/DATABASE_URL/);
+    });
+
+    it("never echoes the DATABASE_URL (it may hold a password)", () => {
+      const url = "postgres://u:hunter2-not-a-secret@db.internal/qr";
+      try {
+        parseEnv({ ...prod, DATABASE_URL: url });
+        expect.unreachable();
+      } catch (e) {
+        expect((e as Error).message).not.toContain("hunter2");
+      }
+    });
+
+    it("rejects an unknown MAIL_TRANSPORT", () => {
+      expect(() => parseEnv({ MAIL_TRANSPORT: "smtp" })).toThrowError(/MAIL_TRANSPORT/);
+    });
+
+    it("I3: outbox is rejected in production", () => {
+      expect(() => parseEnv({ ...prod, MAIL_TRANSPORT: "outbox", MAIL_OUTBOX_DIR: "/tmp/outbox" })).toThrowError(/MAIL_TRANSPORT/);
+    });
+
+    it("I3: memory is rejected in production", () => {
+      expect(() => parseEnv({ ...prod, MAIL_TRANSPORT: "memory" })).toThrowError(/MAIL_TRANSPORT/);
+    });
+
+    it("I3: outbox in a production build only for the loopback e2e stack (same opt-in as SEC-scaffold-r2-2)", () => {
+      const e2e = {
+        ...prod,
+        NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3100",
+        QR_E2E_ALLOW_HTTP_LOOPBACK: "1",
+        MAIL_TRANSPORT: "outbox",
+        MAIL_OUTBOX_DIR: "/tmp/qr-outbox",
+        EMAIL_HMAC_KEY: "e".repeat(32),
+      };
+      expect(parseEnv(e2e).MAIL_TRANSPORT).toBe("outbox");
+      // The flag alone (with a public https origin) does not enable it.
+      expect(() =>
+        parseEnv({ ...e2e, NEXT_PUBLIC_APP_URL: "https://quantumready.example" }),
+      ).toThrowError(/MAIL_TRANSPORT/);
+    });
+
+    it("outbox requires an absolute MAIL_OUTBOX_DIR", () => {
+      expect(() => parseEnv({ MAIL_TRANSPORT: "outbox" })).toThrowError(/MAIL_OUTBOX_DIR/);
+      expect(() => parseEnv({ MAIL_TRANSPORT: "outbox", MAIL_OUTBOX_DIR: "relative/dir" })).toThrowError(/MAIL_OUTBOX_DIR/);
+      expect(parseEnv({ MAIL_TRANSPORT: "outbox", MAIL_OUTBOX_DIR: "/tmp/x" }).MAIL_OUTBOX_DIR).toBe("/tmp/x");
+    });
+
+    it("EMAIL_HMAC_KEY: >= 32 chars; required in production when mail is enabled", () => {
+      expect(() => parseEnv({ EMAIL_HMAC_KEY: "short" })).toThrowError(/EMAIL_HMAC_KEY/);
+      expect(parseEnv(prod).MAIL_TRANSPORT).toBe("disabled");
+      const e2e = { ...prod, NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3100", QR_E2E_ALLOW_HTTP_LOOPBACK: "1" };
+      expect(() => parseEnv({ ...e2e, MAIL_TRANSPORT: "outbox", MAIL_OUTBOX_DIR: "/tmp/x" })).toThrowError(/EMAIL_HMAC_KEY/);
+    });
+
+    it("MAIL_FROM must be a plain address", () => {
+      expect(parseEnv({ MAIL_FROM: "reports@quantumready.example" }).MAIL_FROM).toBe("reports@quantumready.example");
+      expect(() => parseEnv({ MAIL_FROM: "x@y.example\r\nBcc: z@w.example" })).toThrowError(/MAIL_FROM/);
+    });
+  });
+
+  describe("F-1 (DA-checker-ui-r2-1): share-link launch gate and privacy contact", () => {
+    it("F-1(a): SHARE_LINKS defaults to disabled in production and enabled outside it", () => {
+      expect(parseEnv(prod).SHARE_LINKS).toBe("disabled");
+      expect(parseEnv({}).SHARE_LINKS).toBe("enabled");
+      expect(parseEnv({ NODE_ENV: "test" }).SHARE_LINKS).toBe("enabled");
+    });
+
+    it("F-1(a): SHARE_LINKS accepts only enabled|disabled, explicitly, in every NODE_ENV", () => {
+      expect(parseEnv({ ...prod, SHARE_LINKS: "enabled" }).SHARE_LINKS).toBe("enabled");
+      expect(parseEnv({ ...prod, SHARE_LINKS: "disabled" }).SHARE_LINKS).toBe("disabled");
+      expect(parseEnv({ SHARE_LINKS: "disabled" }).SHARE_LINKS).toBe("disabled");
+      for (const bad of ["true", "1", "on", "Enabled", "yes"]) {
+        expect(() => parseEnv({ ...prod, SHARE_LINKS: bad })).toThrowError(/SHARE_LINKS/);
+      }
+    });
+
+    it("F-1(b): PRIVACY_CONTACT_EMAIL is required in production and optional outside it", () => {
+      const env: Record<string, string> = { ...prod };
+      delete env.PRIVACY_CONTACT_EMAIL;
+      expect(() => parseEnv(env)).toThrowError(/PRIVACY_CONTACT_EMAIL/);
+      expect(parseEnv(prod).PRIVACY_CONTACT_EMAIL).toBe("privacy@e2e-fixture.eu");
+      expect(parseEnv({}).PRIVACY_CONTACT_EMAIL).toBeUndefined();
+    });
+
+    it("F-1(b): PRIVACY_CONTACT_EMAIL is validated with EmailSchema (lower-cased; header injection refused)", () => {
+      expect(parseEnv({ ...prod, PRIVACY_CONTACT_EMAIL: "Privacy@E2E-Fixture.EU" }).PRIVACY_CONTACT_EMAIL).toBe("privacy@e2e-fixture.eu");
+      for (const bad of ["not-an-address", "a@b.eu\r\nBcc: c@d.eu", "Privacy <privacy@e2e-fixture.eu>", "privacy@127.0.0.1"]) {
+        expect(() => parseEnv({ ...prod, PRIVACY_CONTACT_EMAIL: bad })).toThrowError(/PRIVACY_CONTACT_EMAIL/);
+      }
+    });
+
+    it.each([
+      "privacy@quantumready.invalid",
+      "privacy@x.invalid",
+      "privacy@quantumready.example",
+      "privacy@a.b.example",
+      "privacy@quantumready.test",
+      "privacy@app.localhost",
+      "privacy@example.com",
+      "privacy@example.net",
+      "privacy@example.org",
+    ])("F-1(b): refuses the placeholder/reserved contact %s (every NODE_ENV)", (addr) => {
+      expect(() => parseEnv({ ...prod, PRIVACY_CONTACT_EMAIL: addr })).toThrowError(/PRIVACY_CONTACT_EMAIL/);
+      expect(() => parseEnv({ PRIVACY_CONTACT_EMAIL: addr })).toThrowError(/PRIVACY_CONTACT_EMAIL/);
+    });
+
+    it("F-1(b): a domain that only contains a reserved label is accepted", () => {
+      for (const ok of ["privacy@example.com.eu", "privacy@myexample.com", "privacy@testing.eu", "privacy@invalid-domain.eu"]) {
+        expect(parseEnv({ ...prod, PRIVACY_CONTACT_EMAIL: ok }).PRIVACY_CONTACT_EMAIL).toBe(ok);
+      }
+    });
+  });
+
   it("loadEnv validates the environment once and caches the result", () => {
     const first = loadEnv();
     expect(loadEnv()).toBe(first);
+  });
+});
+
+describe("L-7 (DA-checker-ui-7): maintenance env for db:migrate and worker:maintenance", () => {
+  it("starts with only DATABASE_URL: no TLS_WORKER_TOKEN, RATE_LIMIT_HMAC_KEY or NODE_ENV needed", () => {
+    const env = parseMaintenanceEnv({ DATABASE_URL: "postgres://qr_maintenance@db.internal/qr?sslmode=verify-full" });
+    expect(env).toEqual({ DATABASE_URL: "postgres://qr_maintenance@db.internal/qr?sslmode=verify-full", REDIS_URL: "redis://127.0.0.1:6379" });
+    expect(Object.keys(env)).not.toContain("TLS_WORKER_TOKEN");
+    expect(Object.keys(env)).not.toContain("RATE_LIMIT_HMAC_KEY");
+  });
+
+  it("requires DATABASE_URL and applies the M-3 rule in every NODE_ENV", () => {
+    expect(() => parseMaintenanceEnv({})).toThrowError(/DATABASE_URL/);
+    for (const NODE_ENV of [undefined, "development", "production"]) {
+      expect(() => parseMaintenanceEnv({ NODE_ENV, DATABASE_URL: "postgres://postgres@db.internal/qr" })).toThrowError(/DATABASE_URL/);
+      expect(() =>
+        parseMaintenanceEnv({ NODE_ENV, DATABASE_URL: "postgres://postgres@db.internal/qr?sslmode=require&uselibpqcompat=true" }),
+      ).toThrowError(/DATABASE_URL/);
+    }
+  });
+
+  it("REDIS_URL: rediss: for a non-loopback host, redis: on loopback; an empty value means the default", () => {
+    const db = "postgres://q@127.0.0.1/qr";
+    expect(() => parseMaintenanceEnv({ DATABASE_URL: db, REDIS_URL: "redis://redis.internal:6379" })).toThrowError(/REDIS_URL/);
+    expect(parseMaintenanceEnv({ DATABASE_URL: db, REDIS_URL: "rediss://redis.internal:6380" }).REDIS_URL).toBe("rediss://redis.internal:6380");
+    expect(parseMaintenanceEnv({ DATABASE_URL: db, REDIS_URL: "redis://127.0.0.1:6379/2" }).REDIS_URL).toBe("redis://127.0.0.1:6379/2");
+    expect(parseMaintenanceEnv({ DATABASE_URL: db, REDIS_URL: "" }).REDIS_URL).toBe("redis://127.0.0.1:6379");
+    expect(() => parseMaintenanceEnv({ DATABASE_URL: db, REDIS_URL: "http://x" })).toThrowError(/REDIS_URL/);
+  });
+
+  it("never echoes the URL", () => {
+    try {
+      parseMaintenanceEnv({ DATABASE_URL: "postgres://u:hunter2-not-a-secret@db.internal/qr" });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as Error).message).not.toContain("hunter2");
+    }
   });
 });

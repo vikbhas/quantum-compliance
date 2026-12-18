@@ -1,0 +1,364 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (../../.reviews/checker-ui/round-3/red-team-poc/web/vitest.config.mts:4:26). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/viky/Desktop/QuantumReady/.reviews/checker-ui/round-3/red-team-poc/web
+
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > control: the base production env parses, default disabled 5ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > "" never yields enabled 1ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > " " never yields enabled 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > "1" never yields enabled 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > "true" never yields enabled 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > "ENABLED" never yields enabled 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > "enabled " never yields enabled 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > " enabled" never yields enabled 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > "enabled\n" never yields enabled 1ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > "disabled,enabled" never yields enabled 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > NODE_ENV="Production" does not parse (no fallback to the dev default) 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > NODE_ENV="prod" does not parse (no fallback to the dev default) 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > NODE_ENV="production " does not parse (no fallback to the dev default) 0ms
+ ✓ redteam-r3.test.ts > RT3-1 SHARE_LINKS parsing: nothing but the exact word enables it > NODE_ENV="" does not parse (no fallback to the dev default) 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses undefined 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses " " 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@quantumready.invalid" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "PRIVACY@QUANTUMREADY.INVALID" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses " privacy@x.invalid " 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.invalid." 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@invalid" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@example.com" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@EXAMPLE.com" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@example.com." 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.test" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.local" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.internal" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.home.arpa" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.onion" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@[127.0.0.1]" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@127.0.0.1" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.1nvalid\u0000" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.ınvalid" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "privacy@x.eu@y.invalid" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "<b>x</b>@corp-fixture.eu" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "a@corp-fixture.eu,b@corp-fixture.eu" 0ms
+ ✓ redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > refuses "a@corp-fixture.eu\r\nBcc: b@corp-fixture.eu" 0ms
+ × redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > reserved, undeliverable name "privacy@mail.example.com" is refused 4ms
+   → accepted: expected true to be false // Object.is equality
+ × redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > reserved, undeliverable name "privacy@www.example.org" is refused 1ms
+   → accepted: expected true to be false // Object.is equality
+ × redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > reserved, undeliverable name "privacy@x.alt" is refused 0ms
+   → accepted: expected true to be false // Object.is equality
+ ✓ redteam-r3.test.ts > RT3-3 certificate caveat suppression > a forged certQuantumVulnerable=false snapshot is refused by the schema 4ms
+ ✓ redteam-r3.test.ts > RT3-3 certificate caveat suppression > near-miss algorithm "ml-dsa" is never safe 0ms
+ ✓ redteam-r3.test.ts > RT3-3 certificate caveat suppression > near-miss algorithm "ML-DSA-65" is never safe 0ms
+ ✓ redteam-r3.test.ts > RT3-3 certificate caveat suppression > near-miss algorithm "" is never safe 0ms
+ ✓ redteam-r3.test.ts > RT3-3 certificate caveat suppression > near-miss algorithm "SLH-DSA" is never safe 0ms
+ ✓ redteam-r3.test.ts > RT3-3 certificate caveat suppression > control: an ML-DSA key with an ML-DSA signature has no caveat 0ms
+ × redteam-r3.test.ts > RT3-3 certificate caveat suppression > ML-DSA key in a certificate SIGNED with ECDSA-SHA256 still shows a caveat (OG image) 1ms
+   → expected null not to be null
+ × redteam-r3.test.ts > RT3-3 certificate caveat suppression > ML-DSA key in a certificate SIGNED with SHA256-RSA still shows a caveat (OG image) 0ms
+   → expected null not to be null
+ × redteam-r3.test.ts > RT3-3 certificate caveat suppression > ML-DSA key in a certificate signed with ECDSA still shows a caveat (PDF) 25ms
+   → expected 'QuantumReady TLS report\nDomain: pq.e…' to match /not quantum-safe|not determined/i
+ × redteam-r3.test.ts > RT3-3b unknown certificate key on the live result page /check/{id} > gradeTls gives the page something to warn with when the certificate key is unknown 1ms
+   → expected [] to not deeply equal []
+ ✓ redteam-r3.test.ts > RT3-4 OG in-flight cache poisoning > a failed render shared by 10 waiters poisons nothing 0ms
+ ✓ redteam-r3.test.ts > RT3-4 OG in-flight cache poisoning > a synchronously throwing render leaves no in-flight entry 1ms
+ ✓ redteam-r3.test.ts > RT3-4 OG in-flight cache poisoning > concurrent renders of different snapshots never cross 4ms
+ ✓ redteam-r3.test.ts > RT3-4 OG in-flight cache poisoning > an expired entry is not served, and a render for an expired snapshot is not stored 0ms
+ ✓ round2-rerun.test.ts > RT-1 (re-run) +tag sub-addressing vs the recipient cap > one mailbox gets at most 2 unconfirmed emails from 15 +tag requests by 3 clients 21ms
+ ✓ round2-rerun.test.ts > RT-2 (re-run) calendar-bucket boundary > at most 2 emails within any 7-day span, across the old Thursday 00:00 UTC bucket boundary 2ms
+ × round2-rerun.test.ts > RT-3 (re-run) recipient-cap griefing > [residual RED-checker-ui-5, accepted] the owner's own request after a stranger's 2 sends is silently dropped 6ms
+   → emails to the real owner: expected +0 to be 1 // Object.is equality
+ ✓ round2-rerun.test.ts > RT-3 (re-run) recipient-cap griefing > control: the owner can recover by confirming one of the stranger's links (P-RCPT) 28ms
+ ✓ round2-rerun.test.ts > RT-4 (re-run) forged marketing consent > a body carrying marketingConsent is 400 and no email goes out 1ms
+ × round2-rerun.test.ts > RT-5 (re-run) global ceiling exhausted by one actor > [residual RED-checker-ui-3, DEFERRED to launch gate G-2] one IPv6 /56 still switches the gate off for everyone 59ms
+   → expected 503 to be 202 // Object.is equality
+ ✓ round2-rerun.test.ts > RT-6 (re-run) 202 vs 503 under a spent global cap > a capped and an uncapped recipient get the same status once the global cap is spent 1ms
+ ✓ round2-rerun.test.ts > RT-7 (re-run) unsubscribe shares the confirm bucket > N/A: the unsubscribe handler no longer exists (M-1(b)) 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu\r\nBcc: v@corp-fixture.eu" 1ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu\nBcc: v@corp-fixture.eu" 1ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu%0d%0aBcc:v@corp-fixture.eu" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu Bcc: v@corp-fixture.eu" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.euBcc: v@corp-fixture.eu" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu\u0000" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "\"a\r\nb\"@corp-fixture.eu" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "A <a@corp-fixture.eu>" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu, v@corp-fixture.eu" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu;v@corp-fixture.eu" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@[127.0.0.1]" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@localhost" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@10.0.0.1" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "a@corp-fixture.eu\tBcc:x" 0ms
+ ✓ round2-rerun.test.ts > RT-8 (re-run) header injection in the address > 400 and no email for "=?utf-8?b?QmNjOg==?=@corp-fixture.eu" 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin null is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "null" is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "https://quantumready.example.eu.evil-fixture.eu" is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "https://quantumready.example.eu:443" is refused on every POST 1ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "HTTPS://QUANTUMREADY.EXAMPLE.EU" is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "https://quantumready.example.eu/" is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "http://quantumready.example.eu" is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "https://evil-fixture.eu" is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > Origin "https://quantumready.example.eu, https://evil-fixture.eu" is refused on every POST 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > simple-request content type text/plain is refused 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > simple-request content type application/x-www-form-urlencoded is refused 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > simple-request content type multipart/form-data; boundary=x is refused 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > simple-request content type application/json-patch+json is refused 0ms
+ ✓ round2-rerun.test.ts > RT-9 (re-run) CSRF / Origin > simple-request content type application/jsonx is refused 0ms
+ ✓ round2-rerun.test.ts > RT-10 (re-run) Host / X-Forwarded-Host link poisoning > share and confirm URLs ignore every request header 1ms
+ ✓ round2-rerun.test.ts > RT-10 (re-run) Host / X-Forwarded-Host link poisoning > URL builders refuse a poisoned APP_ORIGIN and non-token input 1ms
+ ✓ round2-rerun.test.ts > RT-11 (re-run) XSS / PDF / OG injection through snapshot fields > host "<script>alert(1)</script>.eu" never reaches a renderer 2ms
+ ✓ round2-rerun.test.ts > RT-11 (re-run) XSS / PDF / OG injection through snapshot fields > host "a.eu) Tj /URI (javascript:x" never reaches a renderer 1ms
+ ✓ round2-rerun.test.ts > RT-11 (re-run) XSS / PDF / OG injection through snapshot fields > host "a.eu\n(BT)" never reaches a renderer 1ms
+ ✓ round2-rerun.test.ts > RT-11 (re-run) XSS / PDF / OG injection through snapshot fields > host "xn--80ak6aa92e.com/<img>" never reaches a renderer 1ms
+ ✓ round2-rerun.test.ts > RT-11 (re-run) XSS / PDF / OG injection through snapshot fields > host "a.eu‮" never reaches a renderer 1ms
+ ✓ round2-rerun.test.ts > RT-12 (re-run) share-token enumeration > lookups are capped at 120/min/client and every miss looks the same 3ms
+ ✓ round2-rerun.test.ts > RT-13 (re-run) confirm-token guessing / replay > unknown, malformed and exhausted tokens answer the same 404; no 6th download 16ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "VICTIM@CORP-FIXTURE.EU" maps to the victim's key 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "Victim+x@Corp-Fixture.EU" maps to the victim's key 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "  victim+x@corp-fixture.eu  " maps to the victim's key 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim+@corp-fixture.eu" maps to the victim's key 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim++a+b@corp-fixture.eu" maps to the victim's key 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim+a@corp-fixture.eu" maps to the victim's key 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "\"victim\"@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "\"victim+x\"@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@corp-fixture.eu." is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@[192.0.2.1]" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "vıctim@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "VİCTIM@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@corp-fixture.eu​" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "Kictim@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@corp-fıxture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@ＣＯＲＰ-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim\\+x@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim(comment)@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@(comment)corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim%corp-fixture.eu@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "corp-fixture.eu!victim@corp-fixture.eu" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@corp-fixture.eu\t" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > "victim@CORP-FIXTURE.EU\r" is rejected at the boundary (never reaches canonicalEmail) 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > canonicalEmail on raw (unvalidated) input with a quoted '@' does not cut the domain wrongly 0ms
+ ✓ round2-rerun.test.ts > RT2-1 recipient-key canonicalisation bypass (case, unicode, quoted local parts, IDN, whitespace) > end to end: all accepted spellings together deliver at most 2 emails to the mailbox 2ms
+ × round2-rerun.test.ts > RT2-2 global-ceiling oracle (residual of RT-6 after the reorder) > the number of attacker sends before 503 must not depend on whether the target was capped 93ms
+   → attacker learns the target's cap state: expected 300 to be 299 // Object.is equality
+ ✓ round2-rerun.test.ts > RT2-3 confirm flow freeing slots > control: confirming your OWN request does not free a slot for a different mailbox 3ms
+ ✓ round2-rerun.test.ts > RT2-3 confirm flow freeing slots > control: a mailbox owner who confirms every email gets at most 6 sends in 7 days (backstop) 16ms
+ ✓ round2-rerun.test.ts > RT2-3 confirm flow freeing slots > control: re-confirming (downloads 2..5) never frees more than the first confirmation did 10ms
+ ✓ round2-rerun.test.ts > RT2-3 confirm flow freeing slots > control: a confirm after the 24 h link validity is 404 and frees nothing 1ms
+ × round2-rerun.test.ts > RT2-3 confirm flow freeing slots > [INFO, by spec] a send that is delivered but then reported as failed is released, so the cap does not count it 2ms
+   → emails that reached the provider for one mailbox: expected 10 to be less than or equal to 2
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db": if accepted, pg talks to loopback or verifies the certificate 1ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=require": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-ca": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full&sslmode=disable": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full&ssl%6dode=disable": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?SSLMODE=disable&sslmode=verify-full": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@localhost/db?host=db.remote-fixture.eu": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@localhost/db?hostaddr=192.0.2.1": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full&uselibpqcompat=true": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?ssl=no-verify": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full&ssl=0": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full&sslnegotiation=direct": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full&options=-c%20row_security%3Doff": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full#&sslmode=disable": if accepted, pg talks to loopback or verifies the certificate 1ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full&sslrootcert=/var/folders/fm/vmt9748d4_s6s7b0l731r1tw0000gn/T/rt2-ca-lifV6v/ca.pem": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify%2Dfull": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full ": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu/db?sslmode=verify-full%": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@localhost%2Edb.remote-fixture.eu/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@127.0.0.1@db.remote-fixture.eu/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@localhost:5432,db.remote-fixture.eu:5432/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@db.remote-fixture.eu:5432/db?port=5433": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@/db?host=db.remote-fixture.eu": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@%2Ftmp/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@%6c%6f%63%61%6c%68%6f%73%74/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@LOCALHOST/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@[::1]/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@[0:0:0:0:0:0:0:1]/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@[::ffff:127.0.0.1]/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@127.1/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@2130706433/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@0x7f000001/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres://u@localhost./db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgresql://u@127.0.0.1/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "socket://u@/tmp?db=x": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres:db.remote-fixture.eu/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres:/db.remote-fixture.eu/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > "postgres:\\\\db.remote-fixture.eu/db": if accepted, pg talks to loopback or verifies the certificate 0ms
+ ✓ round2-rerun.test.ts > RT2-4 DATABASE_URL validation bypass (what pg actually connects to) > the validator returns a reason, never echoing the URL (no credential in logs) 0ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > certKeyAlgorithm "RSA) Tj ET BT (pwned" is rejected by SharedGradeSchema before any renderer 0ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > certKeyAlgorithm "RSA\n/URI (javascript:x)" is rejected by SharedGradeSchema before any renderer 0ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > certKeyAlgorithm "<img src=x onerror=alert(1)>" is rejected by SharedGradeSchema before any renderer 0ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > certKeyAlgorithm "ECDSA‮" is rejected by SharedGradeSchema before any renderer 0ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > certKeyAlgorithm "rsa" is rejected by SharedGradeSchema before any renderer 0ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > a forged snapshot cannot suppress the caveat (certQuantumVulnerable=false with an RSA key) 0ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > the caveat is present for grade A in OG text, EN and DE PDF 4ms
+ ✓ round2-rerun.test.ts > RT2-5 PDF / OG / share-page injection via the new certificate caveat > the PDF still carries no active content 2ms
+ ✓ round2-rerun.test.ts > RT2-6 OG PNG cache: poisoning and serving past expiry > never serves a cached PNG at or after the snapshot's expires_at 0ms
+ ✓ round2-rerun.test.ts > RT2-6 OG PNG cache: poisoning and serving past expiry > a caller-supplied later expiry for the same id cannot extend a cached entry 0ms
+ ✓ round2-rerun.test.ts > RT2-6 OG PNG cache: poisoning and serving past expiry > a render failure is not cached (no poisoned empty entry) 0ms
+ ✓ round2-rerun.test.ts > RT2-6 OG PNG cache: poisoning and serving past expiry > LRU flooding with 1000 distinct snapshots keeps the cache bounded 1ms
+ ✓ round2-rerun.test.ts > RT2-6 OG PNG cache: poisoning and serving past expiry > the page/OG path looks up the share (and its expiry) BEFORE the cache: an expired share is not_found 1ms
+ ✓ round2-rerun.test.ts > RT2-7 share-token and confirm-token attacks > share tokens: no case-folding, padding or prefix match 1ms
+ ✓ round2-rerun.test.ts > RT2-7 share-token and confirm-token attacks > a confirm token cannot be used as a share token and vice versa 1ms
+ ✓ round2-rerun.test.ts > RT2-7 share-token and confirm-token attacks > confirm is rate-limited per client (30/h) and the 31st is 429 even with a valid token 2ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > reserved, undeliverable name "privacy@mail.example.com" is refused
+ FAIL  redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > reserved, undeliverable name "privacy@www.example.org" is refused
+ FAIL  redteam-r3.test.ts > RT3-2 PRIVACY_CONTACT_EMAIL validation > reserved, undeliverable name "privacy@x.alt" is refused
+AssertionError: accepted: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam-r3.test.ts:54:72
+     52|   ])("refuses %j", (v) => expect(accepts({ PRIVACY_CONTACT_EMAIL: v })…
+     53|   it.each(["privacy@mail.example.com", "privacy@www.example.org", "pri…
+     54|     expect(accepts({ PRIVACY_CONTACT_EMAIL: v }) !== null, "accepted")…
+       |                                                                        ^
+     55|   });
+     56| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  redteam-r3.test.ts > RT3-3 certificate caveat suppression > ML-DSA key in a certificate SIGNED with ECDSA-SHA256 still shows a caveat (OG image)
+ FAIL  redteam-r3.test.ts > RT3-3 certificate caveat suppression > ML-DSA key in a certificate SIGNED with SHA256-RSA still shows a caveat (OG image)
+AssertionError: expected null not to be null
+ ❯ redteam-r3.test.ts:73:62
+     71|   it("control: an ML-DSA key with an ML-DSA signature has no caveat", …
+     72|   it.each(["ECDSA-SHA256", "SHA256-RSA"])("ML-DSA key in a certificate…
+     73|     expect(ogTextLines(toSharedGrade(mldsa(sig))!).cert).not.toBeNull(…
+       |                                                              ^
+     74|   });
+     75|   it("ML-DSA key in a certificate signed with ECDSA still shows a cave…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  redteam-r3.test.ts > RT3-3 certificate caveat suppression > ML-DSA key in a certificate signed with ECDSA still shows a caveat (PDF)
+AssertionError: expected 'QuantumReady TLS report\nDomain: pq.e…' to match /not quantum-safe|not determined/i
+
+- Expected:
+/not quantum-safe|not determined/i
+
++ Received:
+"QuantumReady TLS report
+Domain: pq.example.com
+Grade of the connection we negotiated: A
+Post-quantum key exchange: yes
+TLS version: 1.3
+Key exchange: X25519MLKEM768
+Certificate key algorithm: ML-DSA
+Checked at: 2026-12-14 12:00 UTC
+Why this grade
+Nothing on this connection lowered the grade.
+Scope: this grade covers one connection to one address of the domain on port 443 and only what was
+negotiated on it. It is not a grade of the server's whole configuration: it does not test whether older TLS
+versions or weaker cipher suites are also enabled. The grade does not mean the certificate is quantum-safe.
+Generated by QuantumReady from one public TLS handshake (no login, no deep scan). The result can change when the
+server configuration changes."
+
+ ❯ redteam-r3.test.ts:77:18
+     75|   it("ML-DSA key in a certificate signed with ECDSA still shows a cave…
+     76|     const text = extractPdfText(await renderTlsReportPdf(toSharedGrade…
+     77|     expect(text).toMatch(/not quantum-safe|not determined/i);
+       |                  ^
+     78|   });
+     79| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  redteam-r3.test.ts > RT3-3b unknown certificate key on the live result page /check/{id} > gradeTls gives the page something to warn with when the certificate key is unknown
+AssertionError: expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ redteam-r3.test.ts:87:107
+     85|     const g = gradeTls({ host: "pq.corp-fixture.eu", now: new Date("20…
+     86|     expect(g.grade).toBe("A");
+     87|     expect([...g.findings.map((f) => f.ruleId), ...g.gradeReasons].fil…
+       |                                                                                                           ^
+     88|   });
+     89| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  round2-rerun.test.ts > RT-3 (re-run) recipient-cap griefing > [residual RED-checker-ui-5, accepted] the owner's own request after a stranger's 2 sends is silently dropped
+AssertionError: emails to the real owner: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ round2-rerun.test.ts:125:67
+    123|     const before = mail.sent.length;
+    124|     expect((await ask(deps, "ciso@corp-fixture.eu", "203.0.113.10")).s…
+    125|     expect(mail.sent.length - before, "emails to the real owner").toBe…
+       |                                                                   ^
+    126|   });
+    127|   it("control: the owner can recover by confirming one of the stranger…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  round2-rerun.test.ts > RT-5 (re-run) global ceiling exhausted by one actor > [residual RED-checker-ui-3, DEFERRED to launch gate G-2] one IPv6 /56 still switches the gate off for everyone
+AssertionError: expected 503 to be 202 // Object.is equality
+
+- Expected
++ Received
+
+- 202
++ 503
+
+ ❯ round2-rerun.test.ts:158:83
+    156|       }
+    157|     }
+    158|     expect((await ask(deps, "real.user@corp-fixture.eu", "203.0.113.10…
+       |                                                                                   ^
+    159|   });
+    160| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  round2-rerun.test.ts > RT2-2 global-ceiling oracle (residual of RT-6 after the reorder) > the number of attacker sends before 503 must not depend on whether the target was capped
+AssertionError: attacker learns the target's cap state: expected 300 to be 299 // Object.is equality
+
+- Expected
++ Received
+
+- 299
++ 300
+
+ ❯ round2-rerun.test.ts:389:62
+    387|     const fresh = await successesBeforeFull(false);
+    388|     expect({ capped, fresh }).toEqual({ capped: GLOBAL_EMAILS_PER_DAY,…
+    389|     expect(capped, "attacker learns the target's cap state").toBe(fres…
+       |                                                              ^
+    390|   });
+    391| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  round2-rerun.test.ts > RT2-3 confirm flow freeing slots > [INFO, by spec] a send that is delivered but then reported as failed is released, so the cap does not count it
+AssertionError: emails that reached the provider for one mailbox: expected 10 to be less than or equal to 2
+ ❯ round2-rerun.test.ts:444:82
+    442|     const { deps } = await stack({ mailer: flaky });
+    443|     for (let i = 0; i < 10; i++) expect((await ask(deps, "victim@corp-…
+    444|     expect(delivered.length, "emails that reached the provider for one…
+       |                                                                                  ^
+    445|   });
+    446| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  11 failed | 176 passed (187)
+   Start at  09:51:28
+   Duration  596ms (tests 48%, import 40%, transform 11%, worker 1%)
+

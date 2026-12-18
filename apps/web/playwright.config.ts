@@ -1,6 +1,16 @@
 import { defineConfig, devices } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { APP_ORIGIN, APP_PORT, E2E_REDIS_URL, WORKER_PORT } from "./e2e/constants";
+import {
+  APP_ORIGIN,
+  APP_PORT,
+  E2E_APP_DATABASE_URL,
+  E2E_OUTBOX_DIR,
+  E2E_PRIVACY_CONTACT,
+  E2E_REDIS_URL,
+  MAIL_DISABLED_ORIGIN,
+  MAIL_DISABLED_PORT,
+  WORKER_PORT,
+} from "./e2e/constants";
 
 // Secrets for the e2e stack are generated per run, never committed (CLAUDE.md).
 const workerToken = randomBytes(32).toString("hex");
@@ -16,7 +26,21 @@ const appEnv = {
   TLS_WORKER_TOKEN: workerToken,
   RATE_LIMIT_HMAC_KEY: randomBytes(32).toString("hex"),
   TRUSTED_PROXY_HOPS: "1",
+  // checker-ui: loopback Postgres as the least-privilege qr_e2e_web login (L-5); the outbox transport is allowed in this production build only
+  // because the origin is loopback AND QR_E2E_ALLOW_HTTP_LOOPBACK=1 (env.ts, I3).
+  DATABASE_URL: E2E_APP_DATABASE_URL,
+  MAIL_TRANSPORT: "outbox",
+  MAIL_OUTBOX_DIR: E2E_OUTBOX_DIR,
+  EMAIL_HMAC_KEY: randomBytes(32).toString("hex"),
+  // F-1: share links default to disabled in production; the main e2e stack enables them explicitly.
+  SHARE_LINKS: "enabled",
+  // F-1(b): required in production; the reserved e2e fixture domain (never a real mailbox).
+  PRIVACY_CONTACT_EMAIL: E2E_PRIVACY_CONTACT,
 };
+
+// Second server: production defaults for both launch gates (mail disabled, SHARE_LINKS unset -> disabled).
+const defaultsEnv: Record<string, string> = { ...appEnv };
+delete defaultsEnv.SHARE_LINKS;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -51,6 +75,15 @@ export default defineConfig({
       env: appEnv,
       reuseExistingServer: false,
       timeout: 240_000,
+    },
+    {
+      // Same build, second server with the production defaults MAIL_TRANSPORT=disabled (flow 7) and
+      // SHARE_LINKS unset, i.e. disabled (F-1). Web servers start in order, so the build above has finished.
+      command: `npm run start -- -H 127.0.0.1 -p ${MAIL_DISABLED_PORT}`,
+      url: `${MAIL_DISABLED_ORIGIN}/api/health`,
+      env: { ...defaultsEnv, NEXT_PUBLIC_APP_URL: MAIL_DISABLED_ORIGIN, MAIL_TRANSPORT: "disabled" },
+      reuseExistingServer: false,
+      timeout: 60_000,
     },
   ],
 });

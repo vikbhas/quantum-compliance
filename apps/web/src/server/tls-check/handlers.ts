@@ -36,7 +36,7 @@ const limited = (l: Extract<LimitResult, { ok: false }>) =>
 const invalidHost = () => reply(400, { error: "invalid_host" });
 
 /** Reads at most `limit` bytes; null if the body is larger. */
-async function readCapped(req: Request, limit: number): Promise<string | null> {
+export async function readCapped(req: Request, limit: number): Promise<string | null> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > limit) return null;
   if (!req.body) return "";

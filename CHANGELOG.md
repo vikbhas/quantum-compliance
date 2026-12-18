@@ -4,6 +4,82 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (checker-ui)
+- Landing page (`/`): check form, what we check / do not do, FAQ, link to the new `/privacy` notice (draft, pending
+  legal review).
+- Opt-in **share links**: `POST /api/v1/shares`, public snapshot page `/g/{token}` and a 1200x630 OG image rendered
+  offline with a bundled OFL font. 128-bit tokens stored only as SHA-256, 30-day expiry, 3 links per result,
+  `noindex`/`no-store`/`no-referrer`, 120 views/min/client.
+- **Email-gated PDF report** with double opt-in: `POST /api/v1/report-requests`, `/report/confirm#t=…` (GET never
+  confirms; a click POSTs the token), `POST /api/v1/report-requests/confirm` (PDF, at most 5 downloads),
+  PDF rendered with `pdf-lib` (text only, EN/DE, no links/actions/JS, <= 200 KiB).
+- `Mailer` interface with `disabled` (production default), `outbox` and `memory` transports; fixed-text EN/DE
+  confirmation email whose only variable is the APP_ORIGIN confirm link.
+- First Postgres tables (`db/migrations/0001_checker_ui.sql`), `db/roles.sql` (least-privilege `qr_web` /
+  `qr_maintenance`, RLS, nothing for `anon`/`authenticated`), migration runner (`npm run db:migrate`) and the
+  `retention-sweep` BullMQ job (`npm run worker:maintenance`). Every table has `expires_at` and a retention header.
+- Limits: shares 20/h, report requests 5/day per client, P-RCPT per recipient (silent), 300 emails/day
+  globally, confirm 30/h.
+- Env: `DATABASE_URL` (required in production; `sslmode=verify-full` off-loopback in every environment), `EMAIL_HMAC_KEY`, `MAIL_TRANSPORT`,
+  `MAIL_OUTBOX_DIR`, `MAIL_FROM`.
+- Tests: `npm run test:int` (Postgres integration, in `npm run dod` and CI), new Playwright specs `landing`, `share`,
+  `report-gate`; CI gets a Postgres 17 service pinned by digest.
+- ADR 0003.
+
+### Changed (checker-ui, review round 2 fixes)
+- **F-1:** share links are gated in code by `SHARE_LINKS` (`enabled`|`disabled`; **default `disabled` in
+  production**): no share button, `POST /api/v1/shares` 503 `share_disabled`, `/g/*` and the OG image 404. New
+  required production variable `PRIVACY_CONTACT_EMAIL` (shown on `/privacy`; reserved domains refused). ADR 0003
+  lists the preconditions for enabling share links in production (G-7, G-9, G-10).
+- **F-2:** the startup role guard refuses members of a table owner with or without INHERIT and roles holding
+  DELETE/TRUNCATE/REFERENCES/TRIGGER on a checker-ui table (`excess_privilege`); `qr_web` RLS policies are now one
+  per command (SELECT/INSERT/UPDATE, none for DELETE).
+- **F-3:** the confirmation email (EN/DE) no longer says the address is deleted after 48 hours or that we will not
+  email again; it states that the address is not stored and that a pseudonymous code is kept up to 7 days.
+- **F-4:** the PDF says "Nothing on this connection lowered the grade." instead of "No issues were found".
+- **F-5:** the migration lint counts every `CREATE TABLE` form and fails on anything it cannot parse, and on
+  `SECURITY DEFINER` without `SET search_path`.
+- **F-6:** new functions are not executable by `PUBLIC`; default privileges on functions and sequences are revoked
+  from `anon`/`authenticated`.
+- **F-7:** a failed startup role check closes its connection pool.
+- **F-8:** the OG image cache renders each snapshot once under concurrent requests.
+- **F-9:** an unknown or unobserved certificate key shows "Certificate: quantum safety not determined" (EN/DE) on the
+  OG image, share page and PDF; only ML-DSA suppresses the certificate caveat.
+- **F-10/F-11/F-12:** docs drift fixed (global email key lives 1 day; Redis >= 7.0, single shard), CI Redis image
+  pinned by digest, `.gitleaks.toml` allowlist shape test.
+- ADR 0003 §7: new mail launch gate G-8; G-1, G-3 and G-4 amended.
+
+### Changed (checker-ui, review round 1 fixes)
+- **M-1:** removed marketing consent, `email_leads`, `POST /api/v1/leads/unsubscribe`, `/unsubscribe` and
+  `X-QR-Unsubscribe-Url`. The email address is no longer stored: `report_requests` keeps only `recipient_key` (HMAC).
+  A request body with `marketingConsent` is 400. Notice version `2026-12-v2`. `qr_web` has DELETE on no table.
+- **M-2:** recipient policy P-RCPT: canonical recipient key (`+tag` cut), sliding 7-day window, at most 2 unconfirmed
+  and 6 total sends per recipient, confirmed sends leave the strict cap; global ceiling checked first (503); atomic
+  Lua reservation released on any failure; row insert and send in one transaction (no orphan rows).
+- **M-3:** `DATABASE_URL` validated with `pg-connection-string` in every `NODE_ENV` (web, `db:migrate`,
+  `worker:maintenance`): allowlisted parameters only, no duplicates, `sslmode=verify-full` off loopback (`require` is
+  now refused).
+- **M-4:** share page, OG image and PDF (EN/DE) show "Certificate: not quantum-safe (<alg>)" for RSA/ECDSA/Ed25519
+  certificates (`SharedGrade.certQuantumVulnerable`); the OG image always says "Not a quantum-safety rating".
+- **L-1:** PDF hard-breaks over-long words; the OG host shrinks/breaks by length. **L-3:** OG font read once, PNGs
+  cached (LRU 100, never past snapshot expiry). **L-4:** domain-owner takedown runbook, contact placeholder on
+  `/privacy`. **L-5:** production refuses to serve checker-ui as a superuser/BYPASSRLS/table-owner role.
+  **L-6:** `npm run semgrep` scans untracked committable files too. **L-7:** `db:migrate` and `worker:maintenance`
+  need only `DATABASE_URL` and `REDIS_URL`. **L-8:** default privileges revoked from `anon`/`authenticated`.
+- **L-2:** adversarial tests moved into the normal suites (layout, app roles, non-ASCII email e2e, JS confirm page e2e,
+  D-7 non-vacuous e2e, flow 1 from `/`). **D-1/D-2:** ADR 0003 updated (P-RCPT, pdf-lib risk, 7-day confirmed
+  validity, `/g` status, launch gates for enabling mail in production).
+- `.gitleaks.toml`: default rules plus one anchored allowlist for the public TLS group name `X25519MLKEM768`
+  (false positive of `generic-api-key` on the new grade-A PDF golden text).
+
+### Changed (checker-ui)
+- D-7: result polling uses exponential backoff (0.5, 1, 2, 4 s; 30 s in total) instead of 20 x 1 s.
+- D-18 (UI side): a 404 on the result is retried 3 times over 3 s before "not found".
+- D-24: an ungraded failure shows "No grade" (new e2e).
+- D-25: compatibility hint for servers that offer only algorithms standard clients do not support.
+- D-31: `handshake_aborted` copy no longer promises that a retry helps.
+- The JSON logger drops `email`, `token`, `ip` and URL-bearing keys (`redactFields`).
+
 ### Fixed (ci-maintenance)
 - CI on `main` was red: Dependabot's TypeScript 7.0.2 bump made `npm ci` fail (eslint-config-next and
   typescript-eslint only support TypeScript < 6.1). Pinned TypeScript back to 6.0.3 and set Dependabot

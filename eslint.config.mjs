@@ -12,6 +12,7 @@ export default defineConfig([
     "**/node_modules/**",
     "**/.next/**",
     "**/coverage/**",
+    "**/coverage-int/**",
     "**/playwright-report/**",
     "**/test-results/**",
     "**/next-env.d.ts",

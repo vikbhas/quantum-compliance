@@ -1,0 +1,155 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (../../.reviews/checker-ui/round-3/red-team-poc/int/vitest.config.mts:4:26). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 /Users/viky/Desktop/QuantumReady/.reviews/checker-ui/round-3/red-team-poc/int
+
+ ✓ redteam-r3.int.test.ts > RT3-5 controls: round-2 bypasses and the intended login > plain qr_web member is safe 30ms
+ ✓ redteam-r3.int.test.ts > RT3-5 controls: round-2 bypasses and the intended login > pg_write_all_data refused 21ms
+ ✓ redteam-r3.int.test.ts > RT3-5 controls: round-2 bypasses and the intended login > inheriting qr_maintenance member refused 41ms
+ ✓ redteam-r3.int.test.ts > RT3-5 controls: round-2 bypasses and the intended login > NOINHERIT owner member refused 20ms
+ ✓ redteam-r3.int.test.ts > RT3-5 controls: round-2 bypasses and the intended login > nested NOINHERIT chain to the owner refused 26ms
+ × redteam-r3.int.test.ts > RT3-6 SET ROLE reachability the guard does not evaluate > NOINHERIT member of qr_maintenance: SET ROLE deletes rows 42ms
+   → expected true to be false // Object.is equality
+ × redteam-r3.int.test.ts > RT3-6 SET ROLE reachability the guard does not evaluate > member of a BYPASSRLS role with table grants (Supabase service_role shape): SET ROLE deletes rows 48ms
+   → expected true to be false // Object.is equality
+ × redteam-r3.int.test.ts > RT3-6 SET ROLE reachability the guard does not evaluate > member of a superuser role: SET ROLE becomes superuser 43ms
+   → expected true to be false // Object.is equality
+ ✓ redteam-r3.int.test.ts > RT3-6 SET ROLE reachability the guard does not evaluate > control: ALTER ROLE ... SET role does not mask a superuser login (PostgreSQL does not apply it at login) 39ms
+ × redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > member of pg_execute_server_program is refused 22ms
+   → expected true to be false // Object.is equality
+ × redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > member of pg_write_server_files is refused 122ms
+   → expected true to be false // Object.is equality
+ × redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > member of pg_read_server_files is refused 19ms
+   → expected true to be false // Object.is equality
+ × redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > column-level REFERENCES grant is refused 20ms
+   → expected true to be false // Object.is equality
+ ✓ redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > no checker-ui table owns a sequence (nothing to abuse) 1ms
+ × redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > write access to schema_migrations (INSERT/UPDATE) is refused 20ms
+   → expected true to be false // Object.is equality
+ ✓ redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > DATABASE_URL cannot smuggle a role switch through options= 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  redteam-r3.int.test.ts > RT3-6 SET ROLE reachability the guard does not evaluate > NOINHERIT member of qr_maintenance: SET ROLE deletes rows
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam-r3.int.test.ts:86:38
+     84|     const r = await webLogin("rt3_mnt_ni", "GRANT qr_maintenance TO rt…
+     85|     expect(await roleRows(r, "qr_maintenance", "DELETE FROM check_snap…
+     86|     expect((await guardFor(r)).safe).toBe(false);
+       |                                      ^
+     87|   });
+     88|   it("member of a BYPASSRLS role with table grants (Supabase service_r…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  redteam-r3.int.test.ts > RT3-6 SET ROLE reachability the guard does not evaluate > member of a BYPASSRLS role with table grants (Supabase service_role shape): SET ROLE deletes rows
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam-r3.int.test.ts:93:38
+     91|     const r = await webLogin("rt3_authenticator", "GRANT rt3_service T…
+     92|     expect(await roleRows(r, "rt3_service", "DELETE FROM check_snapsho…
+     93|     expect((await guardFor(r)).safe).toBe(false);
+       |                                      ^
+     94|   });
+     95|   it("member of a superuser role: SET ROLE becomes superuser", async (…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  redteam-r3.int.test.ts > RT3-6 SET ROLE reachability the guard does not evaluate > member of a superuser role: SET ROLE becomes superuser
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam-r3.int.test.ts:99:38
+     97|     const r = await webLogin("rt3_su", "GRANT rt3_super TO rt3_su WITH…
+     98|     expect(await roleRows(r, "rt3_super", "SELECT 1 FROM pg_authid LIM…
+     99|     expect((await guardFor(r)).safe).toBe(false);
+       |                                      ^
+    100|   });
+    101|   it("control: ALTER ROLE ... SET role does not mask a superuser login…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > member of pg_execute_server_program is refused
+ FAIL  redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > member of pg_write_server_files is refused
+ FAIL  redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > member of pg_read_server_files is refused
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam-r3.int.test.ts:112:82
+    110|   it.each(["pg_execute_server_program", "pg_write_server_files", "pg_r…
+    111|     const name = `rt3_${p.slice(3, 16)}`;
+    112|     expect((await guardFor(await webLogin(name, `GRANT ${p} TO ${name}…
+       |                                                                                  ^
+    113|   });
+    114|   it("column-level REFERENCES grant is refused", async () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > column-level REFERENCES grant is refused
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam-r3.int.test.ts:118:38
+    116|     const has = await owner.query<{ ok: boolean }>("SELECT has_any_col…
+    117|     expect(has.rows[0]!.ok, "precondition").toBe(true);
+    118|     expect((await guardFor(r)).safe).toBe(false);
+       |                                      ^
+    119|   });
+    120|   it("no checker-ui table owns a sequence (nothing to abuse)", async (…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  redteam-r3.int.test.ts > RT3-7 predefined roles and column/sequence/schema privileges > write access to schema_migrations (INSERT/UPDATE) is refused
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ redteam-r3.int.test.ts:124:118
+    122|   });
+    123|   it("write access to schema_migrations (INSERT/UPDATE) is refused", a…
+    124|     expect((await guardFor(await webLogin("rt3_mig", "GRANT INSERT, UP…
+       |                                                                                                                      ^
+    125|   });
+    126|   it("DATABASE_URL cannot smuggle a role switch through options=", () …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  8 failed | 8 passed (16)
+   Start at  09:50:18
+   Duration  1.35s (tests 92%, transform 5%, import 3%)
+

@@ -7,3 +7,4 @@ test-results/
 # Detection-rule fixtures intentionally contain quantum-vulnerable crypto usage
 # (e.g. RSA key generation) as test inputs. They are never executed or shipped.
 fixtures/
+coverage-int/

@@ -20,3 +20,8 @@ export function onShutdownSignal(cb: (signal: string) => void): void {
 export function setExitCode(code: number): void {
   process.exitCode = code;
 }
+
+/** Working directory of the running server (apps/web for `next start`, Vitest and the workers). */
+export function appDir(): string {
+  return process.cwd();
+}

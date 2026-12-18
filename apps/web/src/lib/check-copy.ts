@@ -16,6 +16,23 @@ import {
 
 export const GRADE_LABEL = "Grade of the connection we negotiated";
 
+/** D-24: shown instead of a letter when a check failed without an observed, gradable fact. */
+export const NO_GRADE = "No grade";
+
+/**
+ * D-25 (with TE-tls-checker-r3-7, RED-17, TE-r4-4): servers that offer only algorithms a
+ * standard client does not support fail the handshake; say so instead of implying an outage.
+ */
+export const COMPAT_HINT =
+  "Like browsers, this check uses a standard TLS client. A server that offers only algorithms standard clients do not support " +
+  "(for example Brainpool curves, SHA-1 handshake signatures, Ed448 or P-224 certificates, DHE-only or CCM-only cipher suites, " +
+  "RSA-512 on TLS 1.3, or RSA-PSS-only certificates) cannot complete the handshake.";
+
+/** The compatibility hint for failures that standard-client limits can cause, else null. */
+export function compatHintFor(r: { error?: TlsErrorCode | undefined }): string | null {
+  return r.error === "no_common_params" || r.error === "handshake_aborted" ? COMPAT_HINT : null;
+}
+
 export const REASONS: Record<GradeReason, string> = {
   handshake_failed: "The server did not complete a TLS handshake.",
   legacy_tls: "Deprecated TLS 1.0 or 1.1 was negotiated.",
@@ -46,7 +63,7 @@ export const ERRORS: Record<TlsErrorCode, string> = {
   client_cert_required:
     "The server requires a client certificate (mutual TLS), so the handshake could not be completed. The result was not graded.",
   handshake_aborted:
-    "The TLS handshake did not complete: the server aborted it, the connection dropped, or a standard client could not handle the server's certificate or messages. No grade was given; please try again later.",
+    "The TLS handshake did not complete: the server aborted it, the connection dropped, or a standard client could not handle the server's certificate or messages. No grade was given. If this happens again, the server's TLS setup is likely incompatible with standard clients.",
   cert_key_too_small: "The server's certificate uses an RSA key smaller than 1024 bits, which standard clients refuse.",
 };
 

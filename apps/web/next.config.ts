@@ -28,6 +28,16 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
+      // checker-ui plan §2/§4: share snapshots, the OG image and the token pages are never
+      // indexed or cached, and never leak their URL in a Referer (I1/I2).
+      ...["/g/:path*", "/report/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex" },
+          { key: "Cache-Control", value: "no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      })),
     ];
   },
 };

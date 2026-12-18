@@ -225,3 +225,13 @@ Source: `.reviews/tls-checker/round-4/verdict.md`. Decision: SHIP.
 
 No action: TE-tls-checker-r4-5 (round-3 PoC helpers predate the ruled `cert_key_too_small` code; the judge verified
 on intent, see the verdict).
+
+## Closed by checker-ui (builder, 2026-12-17; pending checker-ui review)
+
+| # | How it was closed |
+| --- | --- |
+| D-7 | `apps/web/src/lib/poll-schedule.ts`: result polling backs off 0.5, 1, 2, 4 s (cap 4 s) for 30 s in total (10 requests at most: the initial request + 9 scheduled polls, instead of 20). Unit test; the PQ e2e counts the polls (<= 9 before a fast result), and the non-vacuous e2e `landing.spec.ts` "D-7 non-vacuous" holds a check in `running` and asserts exactly 10 requests with growing gaps (checker-ui round 2, TE-checker-ui-8). |
+| D-18 (UI side) | `check-result.tsx` retries a 404 three times, 1 s apart (3 s), before "not found". Unit test of the schedule + e2e `landing.spec.ts` (4 requests, >= 2.5 s). The server-side options (compare-and-delete `releaseHost`, short-lived failed result) remain open under D-18. |
+| D-24 | e2e `landing.spec.ts`: a failed, ungraded result renders "No grade" (`NO_GRADE`, `data-testid="no-grade"`) and offers no share link or PDF. The result is seeded into the e2e Redis (checker-ui plan change request 5). |
+| D-25 (incl. extensions) | `COMPAT_HINT` in `check-copy.ts`, shown for `no_common_params` and `handshake_aborted`: Brainpool curves, SHA-1 handshake signatures, Ed448 or P-224 certificates, DHE-only or CCM-only suites, RSA-512 on TLS 1.3, RSA-PSS-only certificates. |
+| D-31 (incl. extension) | `handshake_aborted` copy no longer promises a retry: "No grade was given. If this happens again, the server's TLS setup is likely incompatible with standard clients." A test asserts that no deterministic-failure copy contains "try again" or "retry"; the process-grep test still passes. |
