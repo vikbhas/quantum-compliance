@@ -1,0 +1,221 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 05df964..58d0350 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -33,8 +33,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
+   check fails, it changes nothing and logs `refused` with a reason: `role_switched` (a role is set on the login or the database),
+   `schema_migrations_not_a_table`, `schema_migrations_foreign_owner` or `schema_migrations_trigger`.
+ - **Changed for operators:** `db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too.
+-  A refusal that the operator did not cause means: replace the database, do not repair it by hand. The README has these steps, and those
+-  for changing the migration owner.
++  A refusal that the operator did not cause means: replace the database, do not repair it by hand. So does a `failed` run if the server log says
++  that an object already exists. The README has these steps, and those for changing the migration owner.
+ - Limits: other objects planted in `public` are not checked, and the owner of schema `public` (by default the database owner) can still swap
+   the schema while `db:migrate` runs, and so run code as the migration owner (gate G-13). INSERT or UPDATE on `schema_migrations` is not
+   refused by the role guard yet (gate G-13). The app and the retention sweep use table names without `public` (new gate G-15).
+diff --git a/README.md b/README.md
+index 9fce780..0e80bac 100644
+--- a/README.md
++++ b/README.md
+@@ -181,7 +181,8 @@ npm run worker:maintenance -w @quantumready/web   # retention sweep every 15 min
+ - `db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too (G-14). It pins
+   its `search_path`, and uses that table only if the session runs as the login itself and the table is an ordinary table, owned by
+   that login, without a trigger. Otherwise it changes nothing, exits 1 and logs `outcome: "refused"` with a reason; see "`db:migrate`
+-  is refused" below. Database errors are logged only as `failed`.
++  is refused" below. Database errors are logged only as `failed`. One exception: if the server ends the connection during the run, the
++  process stops with exit code 1 and an unhandled `error` event instead of that line, and nothing is applied (gate G-15).
+ - `public` stays in the `search_path` of the migration, and other objects that another role planted there are not checked. The
+   owner of schema `public` (by default the database owner) could also swap the schema while `db:migrate` runs, and so run
+   code as the migration owner; this is not prevented (gate G-13).
+@@ -261,33 +262,46 @@ refuses with reason `schema_create`. Do these steps in one `psql` session, in th
+ Then restart the app: a refusal lasts for the life of the process.
+ 
+ **`db:migrate` is refused** (`outcome: "refused"`): it changed nothing. The log names the first reason that applies; ADR 0003 §1 explains
+-all four. `outcome: "failed"` is a database error instead, for example a missing right; the log of the PostgreSQL server shows it.
++all four.
+ 
+-Only two causes are harmless, and only if you made the change yourself:
++**`db:migrate` fails** (`outcome: "failed"`): this is a database error; the log of the PostgreSQL server shows it. A missing right you can
++grant. But if the server log says that an object already exists, or shows an error that you cannot explain, someone else may have planted
++an object: treat it like a refusal that you did not cause, and replace the database as described below.
++
++Only these causes of a refusal are harmless, and only if you made the change yourself:
+ 
+ | Reason | Your own change | What to do |
+ | --- | --- | --- |
+-| `role_switched` | You gave the migration login a default role (`ALTER ROLE ... SET role`). | As an administrator, connected to **another** database: `ALTER ROLE <migration login> RESET role;`. Then run `db:migrate` again. |
++| `role_switched` | You set a default role for the migration login, for this database or in `PGOPTIONS`. | Undo every form that you used. As an administrator, connected to **another** database: `ALTER ROLE <migration login> RESET role;`, `ALTER ROLE <migration login> IN DATABASE <name> RESET role;` or `ALTER DATABASE <name> RESET role;`. In `PGOPTIONS`: remove it. Then run `db:migrate` again. |
+ | `schema_migrations_foreign_owner` | You ran `db:migrate` with another login than before. | Run it with the login that you used before. To change the login for good, see "Changing the migration owner". |
+ 
+ **In every other case, stop: someone else could change this database.** That includes every `schema_migrations_not_a_table`, every
+-`schema_migrations_trigger`, and a refusal that remains after the step in the table. Do not repair the database by hand. Do not open it as the
++`schema_migrations_trigger`, a refusal that remains after the step in the table, and a failed run as described above. Do not repair the database by hand. Do not open it as the
+ migration owner or a superuser, not even to look: a `psql` command such as `\d` can run planted code. Replace it:
+ 
+-- On a development machine: `dropdb <name> && createdb <name>`, then `db:migrate`. Neither command connects to the refused database.
++- On a development machine, as an administrator, with the host and port from `DATABASE_URL` (these commands do not read it):
++
++  ```bash
++  dropdb -i -h <host> -p <port> <name> && createdb -T template0 -O <migration login> -h <host> -p <port> <name>
++  ```
++
++  Then run `db:migrate`. Neither command connects to the refused database. Keep `-T template0`: without it, `createdb` copies `template1`,
++  where the same login may have planted objects too, above all on a server upgraded from PostgreSQL 14 or earlier.
+ - Anywhere else, treat it as a security incident:
+   1. Stop the web app and the maintenance worker.
+   2. Create an empty database on a **new** server (on Supabase: a new project), with new logins and passwords. Take nothing over from the
+      old server: no roles, no dump and no backup, because they may contain what was planted.
+   3. Set the new `DATABASE_URL` everywhere and run `db:migrate`. It must log `ok`. Then start the app and the worker.
+-  4. Delete the old server and its backups. The retention sweep no longer runs there, but the deadlines under "Retention" still apply; the shortest is 48
++  4. Delete the old server and its backups. If other applications use that server, delete only this database, its logins and its
++     backups there, and tell the owners of the other databases about the incident. The retention sweep no longer runs there, but the deadlines under "Retention" still apply; the shortest is 48
+      hours. Whether it may be kept longer as evidence is a decision for the person responsible for data protection.
+ 
+   Stored grades, share links and report requests are lost. There is no tested way to carry them over; they expire after at most 30 days anyway.
+ 
+ **Changing the migration owner** (only for a database that is not refused):
+ 
+-1. Run `db:migrate` as the present owner. Continue only if it logs `ok`: the checks above have then passed.
++1. Continue only if you trust the owner of the database and the owner of schema `public`: they can replace a table between these steps
++   (gate G-13). Run `db:migrate` as the present owner. Continue only if it logs `ok`: the checks above have then passed.
+ 2. In `psql`, as a superuser, in this database. Keep the first line:
+ 
+    ```sql
+@@ -301,7 +315,9 @@ migration owner or a superuser, not even to look: a `psql` command such as `\d`
+ 
+    Moving only `schema_migrations` is not enough: `db:migrate` then fails.
+ 3. Run `db:migrate` as the new role. It must log `ok`; from now on the old role can no longer run it.
+-4. If you retire the old role: `REVOKE CREATE ON SCHEMA public FROM <old>;`.
++4. If you retire the old role, start `psql` again with the first line of step 2. If the old role owns the database or schema `public`, it
++   keeps its power over `public` until you change that owner too: `ALTER DATABASE <name> OWNER TO <new>;` or
++   `ALTER SCHEMA public OWNER TO <new>;`. Then: `REVOKE CREATE ON SCHEMA public FROM <old>;`.
+ 
+ `DATABASE_URL` is validated in every `NODE_ENV` (web, migrations, maintenance worker): only `sslmode`, `sslrootcert`
+ (absolute path), `application_name` and `connect_timeout` are allowed, each once; any non-loopback host needs
+diff --git a/apps/web/src/lib/dod-docs.test.ts b/apps/web/src/lib/dod-docs.test.ts
+index 0b2038e..db75ef4 100644
+--- a/apps/web/src/lib/dod-docs.test.ts
++++ b/apps/web/src/lib/dod-docs.test.ts
+@@ -295,16 +295,17 @@ describe("G-14: the documents describe migrate() and the role guard as they are
+     return new RegExp(`^\\| ${id} \\|[^\\n]*$`, "m").exec(section)?.[0] ?? "";
+   };
+ 
+-  it("G-14: the original parts and g14-1 are closed by the verdicts; p2b-1 and p2b-2 are open until pass 3 says SHIP", () => {
++  it("G-14: the parts closed by passes 1 to 3; p3-1 to p3-3 are open until pass 4 says SHIP", () => {
+     const row = gate("Preconditions for the first public deployment", "G-14");
+     expect(row).toContain("closed by `.reviews/checker-ui/g-14/verdict.md`");
+     expect(row).toMatch(/g14-1[^|*]*is closed by `\.reviews\/checker-ui\/g-14\/verdict-pass2\.md`/);
+-    expect(row).toMatch(/\*\*Open: SEC-checker-ui-p2b-1[^|]*p2b-2[^|]*verdict-pass3\.md` says SHIP/);
++    expect(row).toMatch(/p2b-1[^|*]*p2b-2[^|*]*are closed by `\.reviews\/checker-ui\/g-14\/verdict-pass3\.md`/);
++    expect(row).toMatch(/\*\*Open: SEC-checker-ui-p3-1[^|]*p3-2[^|]*p3-3[^|]*verdict-pass4\.md` says SHIP/);
+   });
+ 
+   it("G-15 and the extended G-13 have the conditions of the verdict", () => {
+     const g15 = gate("Preconditions for the first public deployment", "G-15");
+-    for (const needle of ["g14-5", "web app or the maintenance worker first runs in production", "qualif", "`public`", "builder"]) expect(g15, needle).toContain(needle);
++    for (const needle of ["g14-5", "p3-6", "`pool.ts`", "ends the connection during a transaction", "web app or the maintenance worker first runs in production", "qualif", "`public`", "builder"]) expect(g15, needle).toContain(needle);
+     const g13 = gate("Preconditions for migration 0002", "G-13");
+     for (const needle of ["(f)", "g14-2", "(g)", "g14-3", "g14-6", "rename the schema"]) expect(g13, needle).toContain(needle);
+   });
+@@ -329,15 +330,47 @@ describe("G-14: the documents describe migrate() and the role guard as they are
+ 
+   it("SEC-checker-ui-p2b-1 / p2b-3 / p2b-4: a refused database is replaced, not repaired by hand", () => {
+     const steps = part("**`db:migrate` is refused**", "**Changing the migration owner**");
+-    inOrder(steps, ["Only two causes are harmless", "`role_switched`", "`schema_migrations_foreign_owner`", "In every other case, stop", "Do not repair the database by hand", "not even to look", "dropdb <name> && createdb <name>", "Stop the web app", "**new** server", "Delete the old server"]);
++    inOrder(steps, ["Only these causes of a refusal are harmless", "`role_switched`", "`schema_migrations_foreign_owner`", "In every other case, stop", "Do not repair the database by hand", "not even to look", "dropdb -i -h <host> -p <port> <name> && createdb -T template0 ", "Stop the web app", "**new** server", "Delete the old server"]);
+     // The table has no other reason: these two never have a harmless cause.
+     for (const reason of ["schema_migrations_not_a_table", "schema_migrations_trigger"]) expect(steps).not.toContain(`| \`${reason}\` |`);
+     expect(steps).not.toContain("```sql");
+-    expect(readme).not.toMatch(/DROP TRIGGER|DROP TABLE|DROP VIEW|REASSIGN OWNED|\\dp|\\drds|\\d public|ALTER DATABASE|SET ROLE NONE/);
++    expect(readme).not.toMatch(/DROP TRIGGER|DROP TABLE|DROP VIEW|REASSIGN OWNED|\\dp|\\drds|\\d public|ALTER DATABASE [^`]* SET |SET ROLE NONE/);
+     expect(adr).toMatch(/It is then replaced, not repaired by hand/);
+     expect(changelog).toMatch(/replace the database, do not repair it by hand/);
+   });
+ 
++  it("SEC-checker-ui-p3-1 / p3-5: a replacement never copies template1, and the commands name their server", () => {
++    // Every createdb and dropdb in the README, in case a second one is added.
++    const commands = [...readme.matchAll(/(?:createdb|dropdb) [^&`]*/g)].map((m) => m[0]);
++    expect(commands.length).toBeGreaterThanOrEqual(2);
++    for (const c of commands) expect(c, c).toMatch(/-h <host> -p <port> <name>/);
++    for (const c of commands) expect(c, c).toMatch(c.startsWith("createdb") ? /-T template0 -O <migration login>/ : /^dropdb -i /);
++    expect(readme).toMatch(/If other applications use that server, delete only this database/);
++    expect(adr).toMatch(/created from `template0`, because `template1` may hold planted objects/);
++  });
++
++  it("SEC-checker-ui-p3-2: a planted table gives `failed`, and that means replace the database too", () => {
++    const steps = part("**`db:migrate` is refused**", "**Changing the migration owner**");
++    inOrder(steps, ["**`db:migrate` fails**", "an object already exists", "treat it like a refusal that you did not cause", "In every other case, stop", "a failed run as described above", "Do not repair the database by hand"]);
++    expect(adr).not.toContain("None is known to affect migration 0001");
++    expect(adr).toMatch(/None is known to run during migration 0001, but one with the name of a new table or index makes it fail/);
++    expect(changelog).toMatch(/`failed` run if the server log says that an object already exists/);
++  });
++
++  it("SEC-checker-ui-p3-3: the README undoes every form of the operator's own default role", () => {
++    const row = /\| `role_switched` \|.*?Then run `db:migrate` again\. \|/.exec(readme)?.[0] ?? "";
++    inOrder(row, ["You set a default role", "connected to **another** database", "`ALTER ROLE <migration login> RESET role;`", "`ALTER ROLE <migration login> IN DATABASE <name> RESET role;`", "`ALTER DATABASE <name> RESET role;`", "In `PGOPTIONS`: remove it"]);
++  });
++
++  it("SEC-checker-ui-p3-4: the owner change covers an owner of the database or of schema public", () => {
++    const steps = part("**Changing the migration owner**", "`DATABASE_URL` is validated in every");
++    inOrder(steps, ["only if you trust the owner of the database and the owner of schema `public`", "Run `db:migrate` as the present owner", "Run `db:migrate` as the new role", "with the first line of step 2", "`ALTER DATABASE <name> OWNER TO <new>;`", "`ALTER SCHEMA public OWNER TO <new>;`", "`REVOKE CREATE ON SCHEMA public FROM <old>;`"]);
++  });
++
++  it("SEC-checker-ui-p3-6: README and ADR name the case that is not logged as `failed`", () => {
++    for (const doc of [readme, adr]) expect(doc).toMatch(/Database errors are logged only as `failed`\. One exception[^:]*: if the server ends the connection during the run[^.]*unhandled `error` event[^.]*\./);
++  });
++
+   it("SEC-checker-ui-p2b-1: every psql command that the README tells a superuser to run comes after the search_path pin", () => {
+     const upgrade = part("**Database upgraded from PostgreSQL 14 or earlier:**", "**`db:migrate` is refused**");
+     inOrder(upgrade, ["SET search_path = pg_catalog, pg_temp;", "REVOKE CREATE ON SCHEMA public FROM PUBLIC;", "\\dn+ public", "do not drop it by hand"]);
+diff --git a/docs/adr/0003-checker-ui.md b/docs/adr/0003-checker-ui.md
+index 899f286..0c7a25a 100644
+--- a/docs/adr/0003-checker-ui.md
++++ b/docs/adr/0003-checker-ui.md
+@@ -41,7 +41,8 @@ them handle values that an anonymous visitor controls (host, email, tokens).
+     get a database error instead of a reason.
+ 
+   If the check fails, the transaction is rolled back, and `db:migrate` exits 1 and logs `refused` with the first reason that applies.
+-  Database errors are logged only as `failed`.
++  Database errors are logged only as `failed`. One exception (p3-6, gate G-15, §8): if the server ends the connection during the run, the process
++  stops with exit code 1 and an unhandled `error` event, without that line. Nothing is applied.
+ 
+   | Reason of `db:migrate` | Refused when |
+   | --- | --- |
+@@ -53,12 +54,14 @@ them handle values that an anonymous visitor controls (host, email, tokens).
+   **Consequences:** `db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too.
+   A migration login with `ALTER ROLE ... SET role` is refused as well. The app login must not own the database. A refusal that
+   the operator did not cause means that another login could change the database. It is then replaced, not repaired by hand: every manual repair
+-  that was reviewed had an unsafe or incomplete step, for example `\d`, which can run a planted operator (p2b-1). The steps are in the
++  that was reviewed had an unsafe or incomplete step, for example `\d`, which can run a planted operator (p2b-1). The same holds for a `failed` run if an object already exists or the error cannot be
++  explained (p3-2). A new database on the same server is created from `template0`, because `template1` may hold planted objects too (p3-1). The steps are in the
+   [README](../../README.md#checker-ui-share-links-and-the-pdf-report-module-1), also for changing the migration owner.
+ 
+   **Limits:**
+   - `public` stays in the `search_path`, because the SQL files use unqualified names, and other objects planted in it are
+-    not checked. None is known to affect migration 0001. Whether `migrate()` gets a general preflight is decided in gate G-13 (§9).
++    not checked. None is known to run during migration 0001, but one with the name of a new table or index makes it fail, logged as `failed`
++    (p3-2). Whether `migrate()` gets a general preflight is decided in gate G-13 (§9).
+   - The table lock does not lock the schema: the owner of schema `public` (by default the database owner) can still rename it and so swap the
+     table while `migrate()` runs, and run code as the migration owner (g14-6, gate G-13).
+   - The check looks at the table's kind, owner and triggers, not at column defaults, generated columns, constraints, index expressions or
+@@ -343,8 +346,8 @@ These gates apply to **any** public deployment, including the free checker alone
+ | Gate | From | Owner | Required before the first public deployment |
+ | --- | --- | --- | --- |
+ | G-11 | DA-checker-ui-r3-2 (LOW) | **user** | `/privacy` names the controller and its contact details, states the legal basis for the free check and covers data-subject rights including complaint to a supervisory authority, and has had legal review. A test message to `PRIVACY_CONTACT_EMAIL` arrives. |
+-| G-14 | SEC-checker-ui-p2-1 to p2-4 (LOW), p2-6 (INFO); SEC-checker-ui-g14-1 (LOW); SEC-checker-ui-p2b-1 (MEDIUM), p2b-2 (LOW) | builder | Before the first production deployment, meaning the first `db:migrate` against a production database. Original condition: `migrate.ts` and `role-guard.ts` pin `search_path`; the advisory-lock call is schema-qualified; `schema_migrations` must be an ordinary table owned by the migration owner; the guard refuses CREATE on the database and also judges the rights of `qr_web` if the login can reach it. These parts are closed by `.reviews/checker-ui/g-14/verdict.md`. SEC-checker-ui-g14-1 (`migrate()` refuses a session whose role was switched) is closed by `.reviews/checker-ui/g-14/verdict-pass2.md`. **Open: SEC-checker-ui-p2b-1 (safe steps after a refusal) and p2b-2 (fixed isolation level): implemented, pending review; closed when `.reviews/checker-ui/g-14/verdict-pass3.md` says SHIP.** |
+-| G-15 | SEC-checker-ui-g14-5 (LOW) | builder | Before the web app or the maintenance worker first runs in production: the stores (`share.ts`, `report-request.ts`, `snapshot-store.ts`) and `sweep.ts` qualify every table name with `public`. Tests: another login creates schemas named like the app login and the maintenance login, with tables of the same names; the sweep still deletes an expired row from `public.check_snapshots`, and the stores read and write `public`. |
++| G-14 | SEC-checker-ui-p2-1 to p2-4 (LOW), p2-6 (INFO); SEC-checker-ui-g14-1 (LOW); SEC-checker-ui-p2b-1 (MEDIUM), p2b-2 (LOW); SEC-checker-ui-p3-1 to p3-3 (LOW) | builder | Before the first production deployment, meaning the first `db:migrate` against a production database. Original condition: `migrate.ts` and `role-guard.ts` pin `search_path`; the advisory-lock call is schema-qualified; `schema_migrations` must be an ordinary table owned by the migration owner; the guard refuses CREATE on the database and also judges the rights of `qr_web` if the login can reach it. These parts are closed by `.reviews/checker-ui/g-14/verdict.md`. SEC-checker-ui-g14-1 (`migrate()` refuses a session whose role was switched) is closed by `.reviews/checker-ui/g-14/verdict-pass2.md`. SEC-checker-ui-p2b-1 (safe steps after a refusal) and p2b-2 (fixed isolation level) are closed by `.reviews/checker-ui/g-14/verdict-pass3.md`. **Open: SEC-checker-ui-p3-1 (new database from `template0`), p3-2 (a planted table gives `failed`) and p3-3 (every form of a default role): implemented, pending review; closed when `.reviews/checker-ui/g-14/verdict-pass4.md` says SHIP.** |
++| G-15 | SEC-checker-ui-g14-5 (LOW), SEC-checker-ui-p3-6 (INFO) | builder | Before the web app or the maintenance worker first runs in production: the stores (`share.ts`, `report-request.ts`, `snapshot-store.ts`) and `sweep.ts` qualify every table name with `public`. Tests: another login creates schemas named like the app login and the maintenance login, with tables of the same names; the sweep still deletes an expired row from `public.check_snapshots`, and the stores read and write `public`. Also (p3-6): `transaction()` in `pool.ts` handles an `error` event of a client that is in use. Test: the server ends the connection during a transaction; the call rejects, no `error` event is unhandled, the next query works, and `db:migrate` logs `failed`. |
+ 
+ No builder or reviewer writes the legal text for G-11; until the user supplies it, `/privacy` keeps its "Draft" banner. No waiver has
+ been recorded.
+diff --git a/docs/plans/checker-ui.md b/docs/plans/checker-ui.md
+index 2ca12d5..5e184a4 100644
+--- a/docs/plans/checker-ui.md
++++ b/docs/plans/checker-ui.md
+@@ -289,3 +289,5 @@ digest, migrate before e2e), `playwright.config.ts`, `README.md` (Art. 17 runboo
+ 21. **G-14 pass 3 (pending review; `.reviews/checker-ui/g-14/verdict-pass2.md`).** A refusal that the operator did not cause is no longer repaired by
+     hand: the README says to replace the database. This replaces the steps of item 20 for an unknown table and for a trigger, and `REASSIGN OWNED`.
+     `migrate()` sets READ COMMITTED, so that a default isolation level cannot blind the second check (p2b-2).
++22. **G-14 pass 4 (pending review; `.reviews/checker-ui/g-14/verdict-pass3.md`).** Text only: a new database comes from `template0` (p3-1), an unexplained
++    `failed` run is treated like a refusal (p3-2), every form of a default role is named (p3-3), and p3-4 and p3-5. The code part of p3-6 is in gate G-15.

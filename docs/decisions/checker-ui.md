@@ -259,3 +259,130 @@ corrected. No HIGH, CRITICAL or MEDIUM finding is open or was rejected. SHIP doe
 Neither changes behaviour or weakens a check. DoD 6 covers README, ADR and CHANGELOG; these are comments in application code, which this pass was not allowed to change.
 
 G-1 to G-14 stay open with the conditions recorded above and in ADR 0003. No waiver has been recorded for any gate.
+
+## Gate G-14, pass 1 (judge, 2026-12-21; source `.reviews/checker-ui/g-14/verdict.md`)
+
+Decision: **FIX-AND-REREVIEW**, for documentation only (g14-4). SEC-checker-ui-p2-1 to p2-4, p2-6 and JUDGE-checker-ui-p3-1 and p3-2 are closed. No HIGH, CRITICAL or MEDIUM
+finding was raised, so none was rejected. The judge reproduced all six audit findings on PostgreSQL 17.11.
+
+### Rulings
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-g14-1: a database owner uses `ALTER DATABASE ... SET role` to pass the ownership check | LOW | ACCEPTED | G-14, before the first production `db:migrate` |
+| SEC-checker-ui-g14-2: a trigger that another login put on the migration owner's own `schema_migrations` runs | LOW | ACCEPTED | G-13, before migration 0002 merges |
+| SEC-checker-ui-g14-3: the guard accepts a login that can write `schema_migrations` and suppress a migration | LOW | ACCEPTED | G-13, before migration 0002 merges |
+| SEC-checker-ui-g14-4: ADR and CHANGELOG state a false rule on the migration owner; unsafe order of the recovery steps | LOW | ACCEPTED | Before the G-14 commit |
+| SEC-checker-ui-g14-5: the app and the retention sweep search a schema named like their login first | LOW | ACCEPTED | G-15 |
+| SEC-checker-ui-g14-6: the owner of `public` can swap `schema_migrations` between check and use | INFO | DEFERRED | G-13 (e) |
+| JUDGE-g14-1: the CI e2e and Semgrep jobs fail on `main`, for reasons older than this change | LOW | ACCEPTED. The user chose not to fix it now | Before the first production deployment |
+
+Confirmed: `db:migrate` refuses a changed migration owner, superusers included, and logs a constant refusal reason (plan change request 19).
+
+### Correction of a round-3 ruling
+
+Round 3 rejected as a required fix that INSERT and UPDATE on `schema_migrations` pass the role guard (RED-checker-ui-r3-2, part). The new evidence in g14-3 (one common
+`GRANT ... ON ALL TABLES`, and a later migration is silently skipped) replaces that ruling. The other part, column-level REFERENCES, stays rejected.
+
+### Rejected fix proposals
+
+- g14-2, `pg_class.relhastriggers`: stays true after `DROP TRIGGER` until a VACUUM, so a repaired table is still refused. `pg_trigger` is used instead.
+- g14-6, `LOCK TABLE` between two checks: does not stop the owner of `public` from renaming the schema (reproduced). The lock is still required for g14-2.
+- g14-4, `REASSIGN OWNED` as the only way: fails for objects of the bootstrap superuser. The documents must also give the `ALTER TABLE ... OWNER TO` steps.
+
+### Gates
+
+| Gate | Owner | Condition |
+| --- | --- | --- |
+| G-14 (stays open) | builder | Before the first production `db:migrate`: g14-1, with its test. The original parts are closed. |
+| G-13 (extended) | builder | Before migration 0002 merges, also: g14-2 with the lock; g14-3; the preflight decision covers an untrusted owner of schema `public` or of the database (g14-6). |
+| G-15 (new) | builder | Before the web app or the maintenance worker first runs in production: the stores and the sweep qualify every table name with `public` (g14-5), with tests. |
+
+No waiver has been recorded for any gate.
+
+## Gate G-14, pass 2 (judge, 2026-12-21; source `.reviews/checker-ui/g-14/verdict-pass2.md`)
+
+Decision: **FIX-AND-REREVIEW**. SEC-checker-ui-g14-1 and g14-4 are closed. g14-2 is closed at READ COMMITTED; the rest is p2b-2. No HIGH or CRITICAL finding was raised, so none was
+rejected. The judge reproduced all five findings.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p2b-1: the README's repair step `\d` runs a planted operator as the superuser | MEDIUM | ACCEPTED | Before the G-14 commit |
+| SEC-checker-ui-p2b-2: at a higher default isolation level the second check misses a new trigger | LOW | ACCEPTED | Before the G-14 commit |
+| SEC-checker-ui-p2b-3: a foreign key to `schema_migrations` blocks `db:migrate`, and the documented repair fails | LOW | ACCEPTED | Before the G-14 commit |
+| SEC-checker-ui-p2b-4: repair steps fail with dependent objects and passed-on grants | INFO | ACCEPTED | With p2b-1 |
+| SEC-checker-ui-p2b-5: README and CHANGELOG do not say what a schema swap leads to | INFO | ACCEPTED | With p2b-1 |
+
+**Decision on recovery:** a refusal that the operator did not cause is not repaired by hand; the database is replaced. This supersedes the repair steps and `REASSIGN OWNED` that the pass-1 verdict
+required. Reason: no list of commands can prove that such a database is clean, every reviewed repair had an unsafe or incomplete step, and the data expires after at most 30 days.
+The builder's six deviations (plan change request 20) are accepted.
+
+G-14 stays open for p2b-1 to p2b-3. G-13 and G-15 are unchanged, except that G-13 (f) now depends only on p2b-2. No waiver has been recorded for any gate.
+
+## Gate G-14, pass 3 (judge, 2026-12-21; source `.reviews/checker-ui/g-14/verdict-pass3.md`)
+
+Decision: **FIX-AND-REREVIEW**, for documentation only. SEC-checker-ui-p2b-1 to p2b-5 are closed. No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced
+all six findings on PostgreSQL 17.11.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p3-1: `createdb` copies planted objects from `template1` into the new database | LOW | ACCEPTED | Before the G-14 commit |
+| SEC-checker-ui-p3-2: a planted table makes migration 0001 fail; the log says `failed` and no text says stop | LOW | ACCEPTED | Before the G-14 commit |
+| SEC-checker-ui-p3-3: the README does not undo every form of the operator's own default role | LOW | ACCEPTED | Before the G-14 commit |
+| SEC-checker-ui-p3-4: after an owner change, an old owner who owns the database or `public` keeps its power | INFO | ACCEPTED | With p3-1; an untrusted owner stays in G-13 (e) |
+| SEC-checker-ui-p3-5: the commands that delete data do not name their target | INFO | ACCEPTED | With p3-1 |
+| SEC-checker-ui-p3-6: a connection ended by the server during a transaction is an unhandled error | INFO | ACCEPTED | The false sentence with p3-1; the code in G-15 |
+
+The builder's two edits beyond the pass-3 patch are accepted.
+
+**Correction of a pass-2 ruling:** pass 2 required a new audit only if the text differed from the judge's patch. The judge does not review their own text alone: pass 4 needs an independent audit in any case.
+
+G-14 stays open for p3-1 to p3-3. G-15 also covers p3-6 (code). G-13 is unchanged. No waiver has been recorded for any gate.
+
+## Gate G-14, pass 4 (judge, 2026-12-21; source `.reviews/checker-ui/g-14/verdict-pass4.md`)
+
+Decision: **SHIP. Gate G-14 is closed.** SEC-checker-ui-p3-1 to p3-5 and the sentence of p3-6 are closed; the code of p3-6 stays in G-15. The builder's six corrections to the judge's patch are accepted.
+No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced all four findings on PostgreSQL 17.11.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p4-1: the `role_switched` steps do not ask for the `search_path` pin; Tab can run a planted operator | LOW | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
+| SEC-checker-ui-p4-2: a retired migration owner that created the data roles can give itself their rights | INFO | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
+| SEC-checker-ui-p4-3: a lock timeout gives `failed`, and the text can lead to a needless replacement | INFO | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
+| SEC-checker-ui-p4-4: the upgrade steps do not say that `ok` does not prove a clean database | INFO | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
+
+"With G-15" means before the web app or the maintenance worker first runs in production. On a server that was upgraded from PostgreSQL 14 or earlier, or that other people's logins share, p4-1 is due before the first production `db:migrate`.
+The exact text and test are in section 4 of the verdict; the security-auditor must check them when they are applied.
+
+**Difference from the audit (p4-1):** the auditor recommends the fix before the first production `db:migrate` in every case. The judge does not require it, because the commands as written are safe, and on a new 17.11 server the
+hostile login could not create objects in the other database. The README now has this line before those commands (p4-1 is closed).
+
+Still required before the first production `db:migrate`: JUDGE-g14-1 (CI) and the Supabase staging check. G-13 and G-15 keep their conditions. No waiver has been recorded for any gate.
+
+## Documentation follow-up to G-14 (judge, 2026-12-21; source `.reviews/checker-ui/g-14-docs/verdict.md`)
+
+Decision: **SHIP**. SEC-checker-ui-p4-1 to p4-4 are closed. G-14 stays closed. No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected.
+
+**Correction of two pass-4 texts of the judge:** `NOLOGIN` alone does not end sessions that are already open, and `db:migrate` does check a planted `schema_migrations`. The builder's wording is accepted for both.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p5-1: after an owner change, rights that the old owner gave to other logins survive (role membership, table grants, policies) | LOW (auditor: INFO) | ACCEPTED | G-15; in any case before the migration owner of a production database is changed |
+| SEC-checker-ui-p5-2: the query that ends the old sessions matches nothing if the name is misspelt, without a warning | INFO | ACCEPTED | The same |
+| SEC-checker-ui-p5-3: no advice for a lock that does not end | INFO | ACCEPTED | G-15 |
+| JUDGE-checker-ui-p5-4: an integration test fails if the server accepts connections more than 2 s late (1 of 32 runs) | LOW | ACCEPTED | G-15 |
+| JUDGE-checker-ui-p5-5: 6 of 24 removed or changed statements are not noticed by the documentation tests | INFO | ACCEPTED | G-15 |
+
+**Severity change (p5-1):** raised to LOW, because another login could still delete all rows after every documented step, and step 1 does not ask whether the old migration owner is trusted.
+
+**Rejected fix proposals:**
+
+- p5-1, a query on `pg_auth_members`: it does not show table grants and policies, so it would suggest that nothing is left (reproduced). Instead: if the old login is not trusted, replace the database.
+- p5-3, `pg_blocking_pids`: shows the other session only during the 5 seconds in which `db:migrate` waits. Instead: list the sessions of the database.
+
+**Gate G-15 (extended):** G-15 is closed only when p5-1 to p5-5 are done too; text and test are in section 5 of the verdict. The G-15 row in ADR 0003 does not list them yet; the builder adds them with the same change.
+G-13 (e) does not cover p5-1. G-13 is unchanged.
+
+**Until p5-1 is fixed:** if the old migration login is not trusted, do not change the owner; replace the database.
+
+Still required before the first production `db:migrate`: JUDGE-g14-1 (CI) and the Supabase staging check. No waiver has been recorded for any gate.

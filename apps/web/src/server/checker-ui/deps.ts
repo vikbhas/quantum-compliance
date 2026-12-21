@@ -20,8 +20,8 @@ import { newConfirmToken, newShareToken } from "./tokens";
  *
  * L-5 (SEC-checker-ui-5): in production the session role is checked once before the first
  * request is served. Any login that is more than a plain member of qr_web (J-1) is refused for the
- * life of the process (every request answers 503 busy; one log line). A failed check (DB down) is
- * retried on the next request.
+ * life of the process: the API and the OG image answer 503, `/g/{token}` a 200 "unavailable" page;
+ * `checker_ui_refused` is logged. A failed check (DB down) is retried on the next request.
  */
 let ready: Promise<CheckerUiDeps> | undefined;
 let refused = false;

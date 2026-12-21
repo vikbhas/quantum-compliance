@@ -268,3 +268,33 @@ digest, migrate before e2e), `playwright.config.ts`, `README.md` (Art. 17 runboo
     two SQL files. `migrate()` also runs `SELECT pg_advisory_xact_lock($1)` unqualified with an untyped parameter. On 17.11 a planted
     `public.pg_advisory_xact_lock(text)` is preferred and ran as the migration owner. Proposed fix: `pg_catalog.pg_advisory_xact_lock($1)` and
     the same test. Two weaker cases are in `.reviews/checker-ui/follow-up/build-log.md` (Pass 2).
+
+## Plan change requests (builder, gate G-14)
+
+19. **G-14 resolves item 18 and adds a refusal reason (closed by `.reviews/checker-ui/g-14/verdict.md`).** `migrate.ts` and `role-guard.ts` follow steps 1 to 6 in
+    `.reviews/checker-ui/follow-up/verdict-pass2.md`. Two points for the judge:
+    - The verdict says that `migrate()` must "throw". It throws `MigrationRefused` with a constant reason, and `migrate-main.ts` logs
+      `refused` with that reason instead of only `failed`. Database errors are still logged only as `failed`.
+    - The ownership check also refuses a **legitimate** change of the migration owner: a database migrated by one role can no longer be
+      migrated by another one, not even by a superuser. Until now a superuser could. README and ADR 0003 §1 say so.
+20. **G-14 pass 2 (from `.reviews/checker-ui/g-14/verdict.md`; closed by `.reviews/checker-ui/g-14/verdict-pass2.md`).** This replaces the last point of item 19: what counts is the role that
+    owns `public.schema_migrations` now. After a documented owner change the new owner can migrate. `migrate()` has two new reasons,
+    `role_switched` and `schema_migrations_trigger`. Four points differ from the wording of the verdict, because running it gave another result:
+    - The query for triggers starts with `SET search_path = pg_catalog, pg_temp;`. Without it, a planted operator `public.=(oid, regclass)`
+      ran as the superuser who made the check.
+    - The warning about an unknown table names a column default instead of triggers. With g14-2 fixed, a trigger is refused; a planted
+      default still ran as the new owner.
+    - The new owner needs CREATEROLE only if `qr_web` and `qr_maintenance` do not exist. ADMIN on them is not needed.
+    - Dropping an unknown `schema_migrations` repairs only a database that was never migrated. Otherwise migration 0001 runs again and fails.
+21. **G-14 pass 3 (from `.reviews/checker-ui/g-14/verdict-pass2.md`; closed by `.reviews/checker-ui/g-14/verdict-pass3.md`).** A refusal that the operator did not cause is no longer repaired by
+    hand: the README says to replace the database. This replaces the steps of item 20 for an unknown table and for a trigger, and `REASSIGN OWNED`.
+    `migrate()` sets READ COMMITTED, so that a default isolation level cannot blind the second check (p2b-2).
+22. **G-14 pass 4 (from `.reviews/checker-ui/g-14/verdict-pass3.md`; closed by `.reviews/checker-ui/g-14/verdict-pass4.md`).** Text only: a new database comes from `template0` (p3-1), an unexplained
+    `failed` run is treated like a refusal (p3-2), every form of a default role is named (p3-3), and p3-4 and p3-5. The code part of p3-6 is in gate G-15.
+    Corrections to the judge's patch, from runs on 17.11: a connection ended during COMMIT can leave the migrations applied; a `failed` run
+    without a server log entry did not reach the server; a right is granted only after the `search_path` pin, because Tab completion ran a
+    planted operator; and `ALTER ROLE ALL SET role` is named.
+23. **Documentation follow-up after G-14 (p4-1 to p4-4; `.reviews/checker-ui/g-14/verdict-pass4.md` section 4).** Text only, applied earlier than required.
+    Two corrections to the judge's wording, from runs on 17.11: `NOLOGIN` does not end a session that is already open, and such a session could
+    still delete all rows, so the README also ends the open sessions; and `db:migrate` does check a planted `schema_migrations`, so step 4 of
+    the PostgreSQL 14 upgrade says "Apart from `schema_migrations`".

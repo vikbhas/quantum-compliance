@@ -1,10 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { CONSENT_TEXT_VERSION } from "@quantumready/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { migrate } from "../db/migrate";
 import { createDb, pgDb, type Db } from "../db/pool";
 import { checkSessionRole, sessionRoleFacts } from "../db/role-guard";
-import { createTestDb, type TestDb } from "../db/testing";
+import { DB_DIR, createTestDb, type TestDb } from "../db/testing";
 import { sweep } from "../retention/sweep";
 import { PgReportRequestStore } from "./report-request";
 import { PgShareStore } from "./share";
@@ -47,14 +50,14 @@ async function webLogin(): Promise<string> {
   await t.db.query(`GRANT qr_web TO ${r}`);
   return r;
 }
-function loginAs(r: string): Db {
-  const u = new URL(t.url);
+function loginAs(r: string, url = t.url): Db {
+  const u = new URL(url);
   u.username = r;
   u.password = "";
   return createDb(u.toString(), { max: 1 });
 }
-async function guardFor(r: string) {
-  const db = loginAs(r);
+async function guardFor(r: string, url?: string) {
+  const db = loginAs(r, url);
   try {
     return await checkSessionRole(db);
   } finally {
@@ -106,6 +109,7 @@ describe("L-5 (SEC-checker-ui-5): startup role guard", () => {
         replication: false,
         createRole: false,
         createOnPublicSchema: false,
+        createOnDatabase: false,
       });
       expect(await checkSessionRole(db)).toEqual({ safe: true });
     } finally {
@@ -430,6 +434,148 @@ describe("FU-1 / FU-2: replication, createrole and schema_create", () => {
       await t.db.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
     }
     expect(await guardFor(app)).toEqual({ safe: true });
+  });
+});
+
+/**
+ * G-14 (SEC-checker-ui-p2-3, p2-4, p2-6): CREATE on the database, objects planted by the login while it
+ * had CREATE on schema public, and rights that only qr_web holds.
+ */
+describe("G-14: database_create, planted objects and rights of qr_web", () => {
+  /** A migrated database of its own, so planted objects never reach the other tests. */
+  async function withDb(fn: (d: TestDb) => Promise<void>) {
+    const d = await createTestDb();
+    try {
+      await fn(d);
+    } finally {
+      await d.drop();
+    }
+  }
+  /** Runs `sql` as the login `app`, which holds CREATE on schema public only for that long. */
+  async function plant(d: TestDb, app: string, sql: string[]) {
+    await d.db.query(`GRANT CREATE ON SCHEMA public TO ${app}`);
+    const db = loginAs(app, d.url);
+    try {
+      for (const s of sql) await db.query(s);
+    } finally {
+      await db.end();
+    }
+    await d.db.query(`REVOKE CREATE ON SCHEMA public FROM ${app}`);
+  }
+  /** A login that must SET ROLE to use the rights of qr_web. */
+  async function noinheritLogin(): Promise<string> {
+    const app = await role("LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS");
+    await t.db.query(`GRANT qr_web TO ${app} WITH INHERIT FALSE`);
+    return app;
+  }
+
+  it("SEC-checker-ui-p2-3: GRANT ALL PRIVILEGES ON DATABASE is refused as database_create", () =>
+    withDb(async (d) => {
+      const app = await webLogin();
+      expect(await guardFor(app, d.url)).toEqual({ safe: true });
+      await d.db.query(`GRANT ALL PRIVILEGES ON DATABASE ${d.name} TO ${app}`);
+      expect(await guardFor(app, d.url)).toEqual({ safe: false, reason: "database_create" });
+      await d.db.query(`REVOKE CREATE ON DATABASE ${d.name} FROM ${app}`);
+      expect(await guardFor(app, d.url)).toEqual({ safe: true });
+    }));
+
+  it("SEC-checker-ui-p2-4: a planted unnest(text[]) does not hide a DELETE grant after the REVOKE", () =>
+    withDb(async (d) => {
+      const app = await webLogin();
+      await plant(d, app, ["CREATE FUNCTION public.unnest(text[]) RETURNS SETOF text LANGUAGE sql AS 'SELECT NULL::text WHERE false'"]);
+      expect(await guardFor(app, d.url)).toEqual({ safe: true }); // a leftover object alone gives no right
+      await d.db.query(`GRANT DELETE ON share_links TO ${app}`);
+      expect(await guardFor(app, d.url)).toEqual({ safe: false, reason: "excess_privilege" });
+    }));
+
+  it("SEC-checker-ui-p2-4: a planted pg_roles and the login's own search_path do not hide its attributes", () =>
+    withDb(async (d) => {
+      const app = await webLogin();
+      await plant(d, app, [
+        `CREATE VIEW public.pg_roles AS SELECT oid, rolname, false AS rolsuper, false AS rolbypassrls,
+                false AS rolreplication, false AS rolcreaterole FROM pg_catalog.pg_roles`,
+        `ALTER ROLE ${app} SET search_path = public, pg_catalog`,
+      ]);
+      await d.db.query(`ALTER ROLE ${app} BYPASSRLS REPLICATION CREATEROLE`);
+      const db = loginAs(app, d.url);
+      try {
+        // Control: in this session the unqualified name is the planted view.
+        const { rows } = await db.query<{ b: boolean }>("SELECT rolbypassrls AS b FROM pg_roles WHERE rolname = session_user");
+        expect(rows[0]?.b).toBe(false);
+        expect(await checkSessionRole(db)).toEqual({ safe: false, reason: "bypassrls" });
+        // The pinned path ends with the check.
+        expect((await db.query<{ search_path: string }>("SHOW search_path")).rows[0]?.search_path).toBe("public, pg_catalog");
+      } finally {
+        await db.end();
+      }
+    }));
+
+  it.each([
+    ["DELETE on a table", "excess_privilege", () => "DELETE ON share_links"],
+    ["CREATE on schema public", "schema_create", () => "CREATE ON SCHEMA public"],
+    ["CREATE on the database", "database_create", (d: TestDb) => `CREATE ON DATABASE ${d.name}`],
+  ] as const)("SEC-checker-ui-p2-6: %s granted to qr_web is refused for a NOINHERIT login as %s", (_name, reason, grant) =>
+    withDb(async (d) => {
+      const app = await noinheritLogin();
+      expect(await guardFor(app, d.url)).toEqual({ safe: true });
+      await d.db.query(`GRANT ${grant(d)} TO qr_web`);
+      expect(await guardFor(app, d.url)).toEqual({ safe: false, reason });
+      // Judged only if the login can reach qr_web.
+      expect(await guardFor(await role("LOGIN NOSUPERUSER NOBYPASSRLS"), d.url)).toEqual({ safe: true });
+    }),
+  );
+
+  /** The documented steps for a database upgraded from PostgreSQL 14 (README), with the README's own query. */
+  it("G-14: the PostgreSQL 14 upgrade steps still lead to a working migration owner and app login", async () => {
+    const d = await createTestDb({ migrate: false });
+    try {
+      const owner = await role("LOGIN CREATEROLE NOSUPERUSER NOBYPASSRLS");
+      const app = await webLogin();
+      await t.db.query(`GRANT qr_web, qr_maintenance TO ${owner} WITH ADMIN OPTION`);
+      const opts = { migrationsDir: path.join(DB_DIR, "migrations"), rolesFile: path.join(DB_DIR, "roles.sql") };
+      const run = async () => {
+        const db = loginAs(owner, d.url);
+        try {
+          return await migrate(db, opts);
+        } finally {
+          await db.end();
+        }
+      };
+      // The upgraded state: public belongs to a superuser and PUBLIC may create in it.
+      await d.db.query("ALTER SCHEMA public OWNER TO CURRENT_USER");
+      await d.db.query("GRANT CREATE ON SCHEMA public TO PUBLIC");
+      const other = await webLogin();
+      const planter = loginAs(other, d.url);
+      await planter.query("CREATE TABLE public.schema_migrations (version text PRIMARY KEY)");
+      await planter.end();
+      expect(await guardFor(app, d.url)).toEqual({ safe: false, reason: "schema_create" });
+      await expect(run()).rejects.toMatchObject({ reason: "schema_migrations_foreign_owner" });
+
+      await d.db.query("REVOKE CREATE ON SCHEMA public FROM PUBLIC"); // step 1
+      await d.db.query(`GRANT CREATE ON SCHEMA public TO ${owner}`); // step 2
+      const readme = fs.readFileSync(path.resolve(DB_DIR, "../README.md"), "utf8");
+      const query = [...readme.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]!).find((s) => s.includes("pg_describe_object"))!;
+      const [pin, list] = query.split(";");
+      const objects = await d.db.transaction(async (tx) => {
+        await tx.query(pin!.replace("SET", "SET LOCAL"));
+        return (await tx.query<{ object: string; owner: string }>(list!)).rows;
+      });
+      expect(objects).toContainEqual({ object: "table public.schema_migrations", owner: other }); // step 4
+      // Test shortcut, not a documented step: with an unknown object, the README says to replace the database.
+      await d.db.query("DROP TABLE public.schema_migrations");
+
+      expect(await run()).toEqual(["0001_checker_ui"]);
+      expect(await run()).toEqual([]);
+      const db = loginAs(app, d.url);
+      try {
+        expect(await checkSessionRole(db)).toEqual({ safe: true });
+        expect((await db.query("SELECT * FROM share_links")).rows).toEqual([]);
+      } finally {
+        await db.end();
+      }
+    } finally {
+      await d.drop();
+    }
   });
 });
 

@@ -11,6 +11,7 @@ const base: SessionRoleFacts = {
   replication: false,
   createRole: false,
   createOnPublicSchema: false,
+  createOnDatabase: false,
 };
 
 describe("L-5 (SEC-checker-ui-5): the web app's session role", () => {
@@ -48,5 +49,10 @@ describe("L-5 (SEC-checker-ui-5): the web app's session role", () => {
     expect(judgeSessionRole(all)).toEqual({ safe: false, reason: "replication" });
     expect(judgeSessionRole({ ...all, replication: false })).toEqual({ safe: false, reason: "createrole" });
     expect(judgeSessionRole({ ...base, createOnPublicSchema: true })).toEqual({ safe: false, reason: "schema_create" });
+  });
+
+  it("SEC-checker-ui-p2-3: CREATE on the database is refused as database_create, after schema_create", () => {
+    expect(judgeSessionRole({ ...base, createOnDatabase: true })).toEqual({ safe: false, reason: "database_create" });
+    expect(judgeSessionRole({ ...base, createOnPublicSchema: true, createOnDatabase: true })).toEqual({ safe: false, reason: "schema_create" });
   });
 });
