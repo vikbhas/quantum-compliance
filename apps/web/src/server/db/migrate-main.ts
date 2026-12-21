@@ -6,7 +6,7 @@ import path from "node:path";
 import { loadMaintenanceEnv } from "@/lib/env";
 import { setExitCode } from "@/lib/runtime";
 import { jsonLog } from "../tls-check/log";
-import { migrate } from "./migrate";
+import { MigrationRefused, migrate } from "./migrate";
 import { createDb } from "./pool";
 
 export const DB_DIR = path.resolve(__dirname, "../../../../../db");
@@ -28,8 +28,10 @@ async function main() {
       rolesFile: path.join(DB_DIR, "roles.sql"),
     });
     jsonLog("db_migrate", { outcome: "ok", applied: applied.join(",") || "none" });
-  } catch {
-    jsonLog("db_migrate", { outcome: "failed" });
+  } catch (e) {
+    // G-14: a refusal has a constant reason. Database errors are not logged, they may quote values.
+    if (e instanceof MigrationRefused) jsonLog("db_migrate", { outcome: "refused", reason: e.reason });
+    else jsonLog("db_migrate", { outcome: "failed" });
     setExitCode(1);
   } finally {
     await db.end();

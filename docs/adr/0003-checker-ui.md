@@ -1,9 +1,9 @@
 # ADR 0003: Checker UI, share links and the email-gated PDF report (module 1)
 
 - Status: Proposed. Review round 3 verdict: SHIP for merging (`.reviews/checker-ui/round-3/verdict.md`); this revision adds
-  the follow-up fixes J-1 to J-7 and FU-1 to FU-3 (`.reviews/checker-ui/follow-up/verdict.md`). Public deployment, share
-  links, mail and migration 0002 have their own gates (§6, §7, §8, §9).
-- Date: 2026-12-18 (round 3 follow-up)
+  the follow-up fixes J-1 to J-7 and FU-1 to FU-3 (`.reviews/checker-ui/follow-up/verdict.md`) and gate G-14 (implemented,
+  pending review). Public deployment, share links, mail and migration 0002 have their own gates (§6, §7, §8, §9).
+- Date: 2026-12-21 (gate G-14)
 - Plan: [docs/plans/checker-ui.md](../plans/checker-ui.md)
 - Builds on [ADR 0002](0002-tls-checker.md). First feature with Postgres tables (closes the ADR 0001 §8 gap
   "DB schema, RLS policies and migrations with retention").
@@ -22,11 +22,51 @@ them handle values that an anonymous visitor controls (host, email, tokens).
 - Driver `pg` (node-postgres), pooled (`apps/web/src/server/db/pool.ts`), 2 s connect timeout, 5 s statement timeout.
   SQL text is always a constant; every value is a `$n` parameter. The only interpolated identifier is the random
   hex name of a throwaway database in the integration-test helper.
-- Migrations: forward-only `db/migrations/NNNN_name.sql`, applied by a 60-line runner
+- Migrations: forward-only `db/migrations/NNNN_name.sql`, applied by a small runner
   (`src/server/db/migrate.ts`, `npm run db:migrate`) in one transaction under `pg_advisory_xact_lock`, recorded in
-  `schema_migrations`. Order (J-2): lock, `db/default-privileges.sql`, `schema_migrations`, the migrations,
+  `schema_migrations`. Order (J-2, G-14): isolation level, `search_path`, lock, `db/default-privileges.sql`, `schema_migrations`, the migrations,
   `db/roles.sql` (grants, roles, RLS policies). Both SQL files are idempotent and re-applied on every run.
   `migrate()` always applies `default-privileges.sql`; it is not an option a caller can leave out.
+- **Objects planted by another login (G-14):** a login that has, or once had, CREATE on schema `public` or on the database can plant
+  objects that an unqualified name in the migration could resolve to. Therefore `migrate()`:
+  - runs at READ COMMITTED, whatever the default isolation level is: at a higher level the second check below would not see a new
+    trigger (p2b-2);
+  - sets `SET LOCAL search_path = public, pg_temp`. The default path begins with `"$user"`, so a schema named like the
+    migration owner would be searched first;
+  - calls `pg_catalog.pg_advisory_xact_lock($1::bigint)`: unqualified, a planted overload for `text` is preferred;
+  - reads and writes `public.schema_migrations` only after a check in the catalog. `CREATE TABLE IF NOT EXISTS` accepts any existing
+    relation, and a view or a trigger would run as the migration owner. The check runs, then
+    `LOCK TABLE public.schema_migrations IN SHARE ROW EXCLUSIVE MODE`, then the check again: the lock keeps a login with the TRIGGER
+    privilege from adding a trigger before the table is used. Without the first check, a role that may not lock the table would
+    get a database error instead of a reason.
+
+  If the check fails, the transaction is rolled back, and `db:migrate` exits 1 and logs `refused` with the first reason that applies.
+  Database errors are logged only as `failed`. One exception (p3-6, gate G-15, §8): if the server ends the connection during the run, the process
+  stops with exit code 1 and an unhandled `error` event, without that line. Then nothing is applied, unless the connection ends during the final COMMIT.
+
+  | Reason of `db:migrate` | Refused when |
+  | --- | --- |
+  | `role_switched` | `session_user` is not `current_user` (g14-1). A database owner can set a role for every new session with `ALTER DATABASE ... SET role`; its own table then passes the owner check, and its trigger can switch back to the superuser who logged in |
+  | `schema_migrations_not_a_table` | the relation is not an ordinary table |
+  | `schema_migrations_foreign_owner` | another role owns the table. A role without CREATE on `public` fails before this check, logged as `failed` |
+  | `schema_migrations_trigger` | the table has a trigger (g14-2): creating one needs the TRIGGER privilege, or REFERENCES for a foreign key to the table (PostgreSQL adds internal triggers), not ownership. Read from `pg_trigger`, because `pg_class.relhastriggers` stays true after `DROP TRIGGER` until a VACUUM |
+
+  **Consequences:** `db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too.
+  A migration login with `ALTER ROLE ... SET role` is refused as well. The app login must not own the database. A refusal that
+  the operator did not cause means that another login could change the database. It is then replaced, not repaired by hand: every manual repair
+  that was reviewed had an unsafe or incomplete step, for example `\d`, which can run a planted operator (p2b-1). The same holds for a `failed` run if an object already exists or the error cannot be
+  explained (p3-2). A new database on the same server is created from `template0`, because `template1` may hold planted objects too (p3-1). The steps are in the
+  [README](../../README.md#checker-ui-share-links-and-the-pdf-report-module-1), also for changing the migration owner.
+
+  **Limits:**
+  - `public` stays in the `search_path`, because the SQL files use unqualified names, and other objects planted in it are
+    not checked. None is known to run during migration 0001, but one with the name of a new table or index makes it fail, logged as `failed`
+    (p3-2). Whether `migrate()` gets a general preflight is decided in gate G-13 (§9).
+  - The table lock does not lock the schema: the owner of schema `public` (by default the database owner) can still rename it and so swap the
+    table while `migrate()` runs, and run code as the migration owner (g14-6, gate G-13).
+  - The check looks at the table's kind, owner and triggers, not at column defaults, generated columns, constraints, index expressions or
+    rules. Creating those needs ownership, so an unknown table must never be given to the migration owner.
+  - The app and the retention sweep use table names without `public` (g14-5, gate G-15, §8).
 - **TLS (round 2, M-3):** `databaseUrlProblem()` (`src/lib/database-url.ts`) validates `DATABASE_URL` on what `pg`
   actually uses (`pg-connection-string.parse`, not `URL`), **in every `NODE_ENV`**, in the web app, `db:migrate` and
   `worker:maintenance` (L-7: the two maintenance entry points use a narrower schema, `loadMaintenanceEnv`, that needs
@@ -80,12 +120,21 @@ them handle values that an anonymous visitor controls (host, email, tokens).
   | --- | --- |
   | `superuser`, `bypassrls` | the login or any role it is a member of (`qr_web` included) has that attribute |
   | `table_owner` | the login or the current role is a member of the owner of a checker-ui table |
-  | `excess_privilege` | the login or the current role holds DELETE, TRUNCATE, REFERENCES or TRIGGER on a checker-ui table |
+  | `excess_privilege` | the login, the current role or a reachable `qr_web` holds DELETE, TRUNCATE, REFERENCES or TRIGGER on a checker-ui table |
   | `schema_owner` | the login is a member of the owner of schema `public` (the database owner is, if `pg_database_owner` owns the schema, the default since PostgreSQL 15; otherwise it is refused as `extra_membership`) |
   | `extra_membership` | the login is a member of any role besides itself and `qr_web` (e.g. a NOINHERIT `qr_maintenance`, `pg_execute_server_program`) |
   | `replication` | the login or any role it is a member of has REPLICATION (FU-1): with `wal_level=logical`, a replication slot returns rows past RLS and grants |
   | `createrole` | the login or any role it is a member of has CREATEROLE (FU-2) |
-  | `schema_create` | the login or the current role has CREATE on schema `public`, also through `PUBLIC` (FU-2): it could plant an object that the migration owner runs |
+  | `schema_create` | the login, the current role or a reachable `qr_web` has CREATE on schema `public`, also through `PUBLIC` (FU-2): it could plant an object that a later migration runs as the migration owner |
+  | `database_create` | the login, the current role or a reachable `qr_web` has CREATE on the database (G-14): it could create schemas. `GRANT ALL PRIVILEGES ON DATABASE` includes it |
+
+  "Reachable" means that the login is a member of `qr_web`, with or without INHERIT. The other roles a login can reach are not judged for
+  these rights, because membership in them is refused anyway. The check runs in a transaction with
+  `SET LOCAL search_path = pg_catalog, pg_temp` (G-14): otherwise an object left in `public`, for example `unnest(text[])`, or a
+  `search_path` that the login set for itself could hide a right from the check.
+
+  **Limit:** INSERT or UPDATE on `schema_migrations` is not refused yet (g14-3, gate G-13). A login that has it, for example through
+  `GRANT ... ON ALL TABLES IN SCHEMA public`, can record a version that never ran, and `db:migrate` then skips that migration without an error.
 
   **Database upgraded from PostgreSQL 14 or earlier:** `PUBLIC` usually keeps CREATE on schema `public`, so the app refuses with
   `schema_create`. This is intended. **Before** the next `db:migrate`, in this order (exact steps and the query for step 4:
@@ -96,7 +145,7 @@ them handle values that an anonymous visitor controls (host, email, tokens).
      Otherwise `db:migrate` fails with `permission denied for schema public`, logged only as `failed`.
   3. Check with `\dn+ public` and `\l+` that only trusted roles have `C`. A `REVOKE` by the wrong role changes nothing and
      only prints a warning.
-  4. List the objects in `public` with their owners and remove unknown ones, because the revoke does not remove them.
+  4. List the objects in `public` with their owners, because the revoke does not remove them. If there is an unknown one, replace the database.
 
   Then restart the app: a refusal lasts for the life of the process.
 
@@ -297,7 +346,8 @@ These gates apply to **any** public deployment, including the free checker alone
 | Gate | From | Owner | Required before the first public deployment |
 | --- | --- | --- | --- |
 | G-11 | DA-checker-ui-r3-2 (LOW) | **user** | `/privacy` names the controller and its contact details, states the legal basis for the free check and covers data-subject rights including complaint to a supervisory authority, and has had legal review. A test message to `PRIVACY_CONTACT_EMAIL` arrives. |
-| G-14 | SEC-checker-ui-p2-1 to p2-4 (LOW), p2-6 (INFO) | builder | Before the first production deployment, meaning the first `db:migrate` against a production database: `migrate.ts` and `role-guard.ts` pin `search_path`; the advisory-lock call is schema-qualified; `schema_migrations` must be an ordinary table owned by the migration owner; the guard refuses CREATE on the database and also judges the rights of `qr_web` if the login can reach it. Tests: the list in `.reviews/checker-ui/follow-up/verdict-pass2.md`. |
+| G-14 | SEC-checker-ui-p2-1 to p2-4 (LOW), p2-6 (INFO); SEC-checker-ui-g14-1 (LOW); SEC-checker-ui-p2b-1 (MEDIUM), p2b-2 (LOW); SEC-checker-ui-p3-1 to p3-3 (LOW) | builder | Before the first production deployment, meaning the first `db:migrate` against a production database. Original condition: `migrate.ts` and `role-guard.ts` pin `search_path`; the advisory-lock call is schema-qualified; `schema_migrations` must be an ordinary table owned by the migration owner; the guard refuses CREATE on the database and also judges the rights of `qr_web` if the login can reach it. These parts are closed by `.reviews/checker-ui/g-14/verdict.md`. SEC-checker-ui-g14-1 (`migrate()` refuses a session whose role was switched) is closed by `.reviews/checker-ui/g-14/verdict-pass2.md`. SEC-checker-ui-p2b-1 (safe steps after a refusal) and p2b-2 (fixed isolation level) are closed by `.reviews/checker-ui/g-14/verdict-pass3.md`. **Open: SEC-checker-ui-p3-1 (new database from `template0`), p3-2 (a planted table gives `failed`) and p3-3 (every form of a default role): implemented, pending review; closed when `.reviews/checker-ui/g-14/verdict-pass4.md` says SHIP.** |
+| G-15 | SEC-checker-ui-g14-5 (LOW), SEC-checker-ui-p3-6 (INFO) | builder | Before the web app or the maintenance worker first runs in production: the stores (`share.ts`, `report-request.ts`, `snapshot-store.ts`) and `sweep.ts` qualify every table name with `public`. Tests: another login creates schemas named like the app login and the maintenance login, with tables of the same names; the sweep still deletes an expired row from `public.check_snapshots`, and the stores read and write `public`. Also (p3-6): `transaction()` in `pool.ts` handles an `error` event of a client that is in use. Test: the server ends the connection during a transaction; the call rejects, no `error` event is unhandled, the next query works, and `db:migrate` logs `failed`. |
 
 No builder or reviewer writes the legal text for G-11; until the user supplies it, `/privacy` keeps its "Draft" banner. No waiver has
 been recorded.
@@ -306,7 +356,7 @@ been recorded.
 
 | Gate | From | Owner | Condition |
 | --- | --- | --- | --- |
-| G-13 | SEC-checker-ui-fu-4, SEC-checker-ui-fu-3 case 2 (INFO) | builder | Before migration 0002 merges: `catalog-lint.ts` also reports (a) any table or column privilege held by PUBLIC, `anon` or `authenticated` on a non-extension relation, (b) any policy that applies to one of them, (c) a SECURITY DEFINER `search_path` that contains `"$user"`. Decide whether the default-privilege revokes for `anon`/`authenticated` are also issued without `IN SCHEMA`. Also (p2-7, p2-2, p2-5): (d) `catalog-lint.ts` pins `search_path`; (e) decide on a preflight in `migrate()` that refuses while an untrusted role can create objects in `public` or in the database, or owns an object in `public` (check the list of trusted roles on Supabase staging first). Tests: the fu-3 case 2 and fu-4 probes, and an extension as a control. |
+| G-13 | SEC-checker-ui-fu-4, SEC-checker-ui-fu-3 case 2 (INFO); SEC-checker-ui-g14-2, g14-3 (LOW), g14-6 (INFO) | builder | Before migration 0002 merges: `catalog-lint.ts` also reports (a) any table or column privilege held by PUBLIC, `anon` or `authenticated` on a non-extension relation, (b) any policy that applies to one of them, (c) a SECURITY DEFINER `search_path` that contains `"$user"`. Decide whether the default-privilege revokes for `anon`/`authenticated` are also issued without `IN SCHEMA`. Also (p2-7, p2-2, p2-5): (d) `catalog-lint.ts` pins `search_path`; (e) decide on a preflight in `migrate()` that refuses while an untrusted role can create objects in `public` or in the database, or owns an object in `public` (check the list of trusted roles on Supabase staging first). The decision in (e) also covers an untrusted owner of schema `public` or of the database, who can rename the schema during `migrate()` (g14-6). Also: (f) g14-2: `migrate()` refuses a trigger on `schema_migrations`, with the table lock (closed by `.reviews/checker-ui/g-14/verdict-pass2.md`, except p2b-2, see G-14); (g) g14-3: the role guard refuses write access to `schema_migrations`. Tests: the fu-3 case 2 and fu-4 probes, and an extension as a control. |
 
 ## Consequences
 

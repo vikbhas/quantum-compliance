@@ -27,6 +27,20 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   `report-gate`; CI gets a Postgres 17 service pinned by digest.
 - ADR 0003.
 
+### Security (checker-ui, gate G-14, pending review)
+- `npm run db:migrate` no longer runs a lock function, a `schema_migrations` relation, a trigger on it or a schema that another login
+  planted: it pins `search_path`, qualifies the advisory-lock call, and checks `public.schema_migrations` before and after locking it. If the
+  check fails, it changes nothing and logs `refused` with a reason: `role_switched` (a role is set on the login or the database),
+  `schema_migrations_not_a_table`, `schema_migrations_foreign_owner` or `schema_migrations_trigger`.
+- **Changed for operators:** `db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too.
+  A refusal that the operator did not cause means: replace the database, do not repair it by hand. So does a `failed` run if the server log says
+  that an object already exists. The README has these steps, and those for changing the migration owner.
+- Limits: other objects planted in `public` are not checked, and the owner of schema `public` (by default the database owner) can still swap
+  the schema while `db:migrate` runs, and so run code as the migration owner (gate G-13). INSERT or UPDATE on `schema_migrations` is not
+  refused by the role guard yet (gate G-13). The app and the retention sweep use table names without `public` (new gate G-15).
+- The startup role guard also refuses CREATE on the database (`database_create`), judges the table privileges and CREATE rights of
+  `qr_web` for a NOINHERIT login too, and pins `search_path`, so leftover objects or the login's own setting cannot blind it.
+
 ### Changed (checker-ui, round 3 follow-up fixes)
 - **J-1:** the startup role guard judges the login (`session_user`) with a membership allowlist: the app login may be a
   member of `qr_web` only. New refusal reasons `schema_owner` and `extra_membership`; superuser and BYPASSRLS are checked
@@ -47,7 +61,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   The SQL files call `pg_catalog.format`, so a planted `public.format` no longer runs as the migration owner.
 - **FU-3:** corrected the documented scope of the function revoke: functions of a trusted extension created by a non-superuser
   stay executable by `PUBLIC`. New gate G-13 (before migration 0002).
-- **Docs (B-1 / B-2):** the README states which role-guard checks cover only the login and the current role; corrected upgrade steps
+- **Docs (B-1 / B-2):** the README states which roles each role-guard check covers; corrected upgrade steps
   for PostgreSQL 14 or earlier. New gate G-14 (before the first production deployment); G-13 extended. README, ADR 0003 and SQL
   comments also corrected on logins in no role, the answers after a refusal, `schema_migrations`, CREATEROLE and other grants.
 

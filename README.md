@@ -178,6 +178,17 @@ npm run worker:maintenance -w @quantumready/web   # retention sweep every 15 min
   deletes no row).
 - A migration owner that is not a superuser needs CREATEROLE as long as these two roles do not exist in the cluster. Without it,
   `db:migrate` fails and logs only `failed`.
+- `db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too (G-14). It pins
+  its `search_path`, and uses that table only if the session runs as the login itself and the table is an ordinary table, owned by
+  that login, without a trigger. Otherwise it changes nothing, exits 1 and logs `outcome: "refused"` with a reason; see "`db:migrate`
+  is refused" below. Database errors are logged only as `failed`. One exception: if the server ends the connection during the run, the
+  process stops with exit code 1 and an unhandled `error` event instead of that line (gate G-15). Then nothing is applied, unless the
+  connection ends during the final COMMIT. Run `db:migrate` again: it applies only what is missing. If it stops like this again, continue as for
+  "`db:migrate` fails" below.
+- `public` stays in the `search_path` of the migration, and other objects that another role planted there are not checked. The
+  owner of schema `public` (by default the database owner) could also swap the schema while `db:migrate` runs, and so run
+  code as the migration owner; this is not prevented (gate G-13).
+  So keep CREATE on `public` and on the database for trusted roles only. The app login must not own the database.
 - `db/default-privileges.sql` does the same for objects created later: new tables, views, functions and sequences in
   `public` are not granted to `anon`/`authenticated`, and new functions are not executable by `PUBLIC`. It runs before the
   migrations, so it also holds on a fresh database. Default privileges apply only to objects created by the role that set
@@ -202,11 +213,24 @@ access, and its queries fail with `permission denied`. The guard checks:
 - for **the login (`session_user`) and every role it could switch to**, with or without INHERIT: superuser, BYPASSRLS, ownership
   of a checker-ui table or of schema `public`, REPLICATION (`replication`), CREATEROLE (`createrole`), and any membership
   besides `qr_web`;
-- for **the login and the current role only**: excess table privileges (DELETE, TRUNCATE, REFERENCES, TRIGGER) and CREATE on schema
-  `public` (`schema_create`). Such a right granted to `qr_web` itself is not detected for a NOINHERIT login (gate G-14).
+- for **the login, the current role and `qr_web`** (if the login can reach it, with or without INHERIT): excess table privileges
+  (DELETE, TRUNCATE, REFERENCES, TRIGGER), CREATE on schema `public` (`schema_create`) and CREATE on the database
+  (`database_create`; `GRANT ALL PRIVILEGES ON DATABASE` includes it).
+
+The check pins its `search_path`, so objects left in `public`, or a `search_path` set on the login, cannot change its result.
+
+Known limits:
+
+- INSERT or UPDATE on `schema_migrations` is not refused yet (gate G-13). A login that has it can make `db:migrate` skip a later migration
+  without an error. So never run `GRANT ... ON ALL TABLES IN SCHEMA public` for the app login.
+- The app and the retention sweep use table names without `public` (gate G-15). Another login with CREATE on the database can create a
+  schema named like the app login or the maintenance login, with tables of the same names. Their queries then use those tables, and
+  expired rows stay in `public`.
 
 **Database upgraded from PostgreSQL 14 or earlier:** there `PUBLIC` usually still has CREATE on schema `public`, so the app
-refuses with reason `schema_create`. Do these steps in `psql`, in this order, **before** the next `db:migrate`:
+refuses with reason `schema_create`. Do these steps in one `psql` session, in this order, **before** the next `db:migrate`. Begin the session with
+`SET search_path = pg_catalog, pg_temp;`: without it, a command could call a planted object. Paste that line: before it has run, even
+completing a name with the Tab key can call one.
 
 1. As the owner of schema `public` or a superuser, take CREATE away from everyone who is not trusted:
 
@@ -221,8 +245,9 @@ refuses with reason `schema_create`. Do these steps in `psql`, in this order, **
    fails with `permission denied for schema public`, and its log says only `failed`.
 3. Check the result with `\dn+ public` and `\l+`: only trusted roles may have `C` (an entry that starts with `=` is
    `PUBLIC`). A `REVOKE` by the wrong role changes nothing and only prints a warning.
-4. List the objects in `public` with their owners and remove those you do not know. The revoke does not remove them, and
-   `db:migrate` could run them as the migration owner. Keep the first line: without it, the query could call a planted object.
+4. List the objects in `public` with their owners. The revoke does not remove them, and a migration that uses an unqualified name could
+   run them as the migration owner. If there is one that you do not know, do not drop it by hand: replace the database, as described under
+   "`db:migrate` is refused".
 
    ```sql
    SET search_path = pg_catalog, pg_temp;
@@ -238,6 +263,66 @@ refuses with reason `schema_create`. Do these steps in `psql`, in this order, **
    ```
 
 Then restart the app: a refusal lasts for the life of the process.
+
+**`db:migrate` is refused** (`outcome: "refused"`): it changed nothing. The log names the first reason that applies; ADR 0003 §1 explains
+all four.
+
+**`db:migrate` fails** (`outcome: "failed"`): this is a database error; the log of the PostgreSQL server shows it. If that log shows nothing,
+`db:migrate` probably did not reach the server: check `DATABASE_URL` and the network. If you set a default role for the migration login yourself, undo it first,
+as in the table below. A missing right you can grant: open `psql` and paste `SET search_path = pg_catalog, pg_temp;` as the first line, because
+without it even the Tab key can run planted code. But if the server log says that an object already exists, or shows an error that you cannot explain, someone else may have planted
+an object: treat it like a refusal that you did not cause, and replace the database as described below.
+
+Only these causes of a refusal are harmless, and only if you made the change yourself:
+
+| Reason | Your own change | What to do |
+| --- | --- | --- |
+| `role_switched` | You set a default role for the migration login, for this database, for all logins or in `PGOPTIONS`. | Undo every form that you used. As an administrator, connected to **another** database: `ALTER ROLE <migration login> RESET role;`, `ALTER ROLE <migration login> IN DATABASE <name> RESET role;` or `ALTER DATABASE <name> RESET role;`. For all logins: start `psql` with `PGOPTIONS='-c role=none'` and use `ALTER ROLE ALL RESET role;`. In `PGOPTIONS`: remove it. Then run `db:migrate` again. |
+| `schema_migrations_foreign_owner` | You ran `db:migrate` with another login than before. | Run it with the login that you used before. To change the login for good, see "Changing the migration owner". |
+
+**In every other case, stop: someone else could change this database.** That includes every `schema_migrations_not_a_table`, every
+`schema_migrations_trigger`, a refusal that remains after the step in the table, and a failed run as described above. Do not repair the database by hand. Do not open it as the
+migration owner or a superuser, not even to look: a `psql` command such as `\d` can run planted code. Replace it:
+
+- On a development machine, as an administrator, with the host and port from `DATABASE_URL` (these commands do not read it):
+
+  ```bash
+  dropdb -i -h <host> -p <port> <name> && createdb -T template0 -O <migration login> -h <host> -p <port> <name>
+  ```
+
+  Then run `db:migrate`. Neither command connects to the refused database. Keep `-T template0`: without it, `createdb` copies `template1`,
+  where the same login may have planted objects too, above all on a server upgraded from PostgreSQL 14 or earlier.
+- Anywhere else, treat it as a security incident:
+  1. Stop the web app and the maintenance worker.
+  2. Create an empty database on a **new** server (on Supabase: a new project), with new logins and passwords. Take nothing over from the
+     old server: no roles, no dump and no backup, because they may contain what was planted.
+  3. Set the new `DATABASE_URL` everywhere and run `db:migrate`. It must log `ok`. Then start the app and the worker.
+  4. Delete the old server and its backups. If other applications use that server, delete only this database, its logins and its
+     backups there, and tell the owners of the other databases about the incident. The retention sweep no longer runs there, but the deadlines under "Retention" still apply; the shortest is 48
+     hours. Whether it may be kept longer as evidence is a decision for the person responsible for data protection.
+
+  Stored grades, share links and report requests are lost. There is no tested way to carry them over; they expire after at most 30 days anyway.
+
+**Changing the migration owner** (only for a database that is not refused):
+
+1. Continue only if you trust the owner of the database and the owner of schema `public`: they can replace a table between these steps
+   (gate G-13). Run `db:migrate` as the present owner. Continue only if it logs `ok`: the checks above have then passed.
+2. In `psql`, as a superuser, in this database. Keep the first line:
+
+   ```sql
+   SET search_path = pg_catalog, pg_temp;
+   GRANT CREATE ON SCHEMA public TO <new>;
+   ALTER TABLE public.schema_migrations OWNER TO <new>;
+   ALTER TABLE public.check_snapshots OWNER TO <new>;
+   ALTER TABLE public.share_links OWNER TO <new>;
+   ALTER TABLE public.report_requests OWNER TO <new>;
+   ```
+
+   Moving only `schema_migrations` is not enough: `db:migrate` then fails.
+3. Run `db:migrate` as the new role. It must log `ok`; from now on the old role can no longer run it.
+4. If you retire the old role, start `psql` again with the first line of step 2. If the old role owns the database or schema `public`, it
+   keeps its power over `public` until you change that owner too: `ALTER DATABASE <name> OWNER TO <new>;` or
+   `ALTER SCHEMA public OWNER TO <new>;`. Then: `REVOKE CREATE ON SCHEMA public FROM <old>;`.
 
 `DATABASE_URL` is validated in every `NODE_ENV` (web, migrations, maintenance worker): only `sslmode`, `sslrootcert`
 (absolute path), `application_name` and `connect_timeout` are allowed, each once; any non-loopback host needs
@@ -296,7 +381,7 @@ resolve, so no restart is needed. Record the takedown outside the product databa
 | `npm run lint` | ESLint (Next + typescript-eslint), zero warnings |
 | `npm run typecheck` | `tsc --noEmit` in every workspace |
 | `npm test` | Vitest with coverage thresholds |
-| `npm run test:int` | Postgres + Redis integration tests (`*.int.test.ts`): migrations from empty, SQL stores (also as `qr_web` with RLS on), roles/RLS (`anon` denied, also on objects of later migrations), the catalog check of the migrated schema, the startup role guard, retention sweep, the P-RCPT Lua ledger, 90% coverage on that code. Needs `DATABASE_URL` of a superuser on a PostgreSQL 17.11 server (as in CI) (one throwaway database per test file) and Redis at `REDIS_URL` (default 127.0.0.1:6379; keys `qr_int:*`) |
+| `npm run test:int` | Postgres + Redis integration tests (`*.int.test.ts`): migrations from empty and with objects planted by another login, SQL stores (also as `qr_web` with RLS on), roles/RLS (`anon` denied, also on objects of later migrations), the catalog check of the migrated schema, the startup role guard, retention sweep, the P-RCPT Lua ledger, 90% coverage on that code. Needs `DATABASE_URL` of a superuser on a PostgreSQL 17.11 server (as in CI) (one throwaway database per test file) and Redis at `REDIS_URL` (default 127.0.0.1:6379; keys `qr_int:*`) |
 | `npm run e2e` | Playwright against a production build (two servers: outbox mail and `SHARE_LINKS=enabled` on :3100; the production defaults, mail disabled and `SHARE_LINKS` unset, on :3101), the consumer and the `qr_e2e` Go worker. Needs Redis on 127.0.0.1:6379 (uses DB 15) and Postgres on 127.0.0.1:5432 with a trust-auth role and database `qr_e2e` (CI service; locally `CREATE ROLE qr_e2e LOGIN CREATEROLE; CREATE DATABASE qr_e2e OWNER qr_e2e;`). The app under test logs in as `qr_e2e_web`, a member of `qr_web` (global-setup creates it; locally, as a superuser, `CREATE ROLE qr_e2e_web LOGIN; GRANT qr_web TO qr_e2e_web;` once) |
 | `npm run go:vet` / `go:test` / `go:coverage` | `go vet` (also with `-tags qr_e2e`), `go test ./... -race`, coverage gate (>= 90% on `internal/`) |
 | `npm run go:e2e-check` | production `tlsworker` contains no `qr_e2e` test seam |

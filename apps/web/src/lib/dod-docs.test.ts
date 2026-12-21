@@ -185,9 +185,9 @@ describe("follow-up pass 3: B-1 and B-2 (verdict .reviews/checker-ui/follow-up/v
     return new RegExp(`^\\| ${gate} \\|[^\\n]*$`, "m").exec(section)?.[0] ?? "";
   };
 
-  it("B-1: README says which guard checks cover only the login and the current role", () => {
-    expect(readme).toMatch(/the login and the current role only\W[^.]*excess table privileges[^.]*CREATE on schema `public`/);
-    expect(readme).toMatch(/granted to `qr_web` itself is not detected[^.]*NOINHERIT[^.]*G-14/);
+  it("B-1, updated by G-14: README says which guard checks cover the login, the current role and a reachable qr_web", () => {
+    expect(readme).toMatch(/the login, the current role and `qr_web`\W[^.]*can reach it[^.]*excess table privileges[^.]*CREATE on schema `public`[^.]*CREATE on the database/);
+    expect(readme).not.toMatch(/the login and the current role only|granted to `qr_web` itself is not detected/);
     expect(readme).not.toMatch(/could switch to for superuser, BYPASSRLS, ownership[^.]*excess table privileges/);
   });
 
@@ -257,5 +257,177 @@ describe("follow-up pass 3: statements about the app login, the refusal and the 
   it("6: db:migrate does not remove a stray grant to qr_web", () => {
     for (const doc of [readme, adr, roles]) expect(doc).toMatch(/does not remove other grants to (these|the two) roles/);
     expect(changelog).not.toMatch(/`qr_web` has DELETE on no table/);
+  });
+});
+
+describe("G-14: the documents describe migrate() and the role guard as they are now", () => {
+  const oneLine = (t: string) => t.replace(/\s+/g, " ");
+  const rawAdr = read("docs/adr/0003-checker-ui.md");
+  const adr = oneLine(rawAdr);
+  const readme = oneLine(read("README.md"));
+  const changelog = oneLine(read("CHANGELOG.md"));
+
+  it("README, ADR and CHANGELOG name every refusal reason of db:migrate and the new guard reason", () => {
+    const code = read("apps/web/src/server/db/migrate.ts");
+    const reasons = [...new Set([...code.matchAll(/new MigrationRefused\("([a-z_]+)"\)/g)].map((m) => m[1]!))];
+    expect(reasons).toHaveLength(4);
+    for (const doc of [readme, adr, changelog]) for (const reason of [...reasons, "database_create"]) expect(doc, reason).toContain(`\`${reason}\``);
+  });
+
+  it("the ADR guard table has every reason of the code, in the order of the code", () => {
+    const code = read("apps/web/src/server/db/role-guard.ts");
+    const inCode = [...code.matchAll(/safe: false, reason: "([a-z_]+)"/g)].map((m) => m[1]!);
+    const table = rawAdr.slice(rawAdr.indexOf("| Reason | Refused when |"));
+    const inAdr = table.slice(0, table.indexOf("\n\n")).split("\n").slice(2).flatMap((row) => [...row.split("|")[1]!.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]!));
+    expect(inAdr).toEqual(inCode);
+    for (const reason of ["excess_privilege", "schema_create", "database_create"]) {
+      expect(new RegExp(`^ *\\| \`${reason}\` \\|[^\\n]*$`, "m").exec(rawAdr)?.[0], reason).toContain("reachable `qr_web`");
+    }
+  });
+
+  it("the limits are stated: schema public stays in the migration path, and other planted objects are not checked", () => {
+    for (const doc of [readme, adr]) expect(doc).toMatch(/`public` stays in the `search_path`[^.]*not checked/);
+  });
+
+  /** The gate row inside the "### " section with this title. */
+  const gate = (title: string, id: string) => {
+    const section = rawAdr.split(/^### /m).find((part) => part.split("\n")[0]!.includes(title)) ?? "";
+    return new RegExp(`^\\| ${id} \\|[^\\n]*$`, "m").exec(section)?.[0] ?? "";
+  };
+
+  it("G-14: the parts closed by passes 1 to 3; p3-1 to p3-3 are open until pass 4 says SHIP", () => {
+    const row = gate("Preconditions for the first public deployment", "G-14");
+    expect(row).toContain("closed by `.reviews/checker-ui/g-14/verdict.md`");
+    expect(row).toMatch(/g14-1[^|*]*is closed by `\.reviews\/checker-ui\/g-14\/verdict-pass2\.md`/);
+    expect(row).toMatch(/p2b-1[^|*]*p2b-2[^|*]*are closed by `\.reviews\/checker-ui\/g-14\/verdict-pass3\.md`/);
+    expect(row).toMatch(/\*\*Open: SEC-checker-ui-p3-1[^|]*p3-2[^|]*p3-3[^|]*verdict-pass4\.md` says SHIP/);
+  });
+
+  it("G-15 and the extended G-13 have the conditions of the verdict", () => {
+    const g15 = gate("Preconditions for the first public deployment", "G-15");
+    for (const needle of ["g14-5", "p3-6", "`pool.ts`", "ends the connection during a transaction", "web app or the maintenance worker first runs in production", "qualif", "`public`", "builder"]) expect(g15, needle).toContain(needle);
+    const g13 = gate("Preconditions for migration 0002", "G-13");
+    for (const needle of ["(f)", "g14-2", "(g)", "g14-3", "g14-6", "rename the schema"]) expect(g13, needle).toContain(needle);
+  });
+
+  it("SEC-checker-ui-g14-4: the owner rule is about the present owner, not about the first migration", () => {
+    const rule = "`db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too.";
+    for (const doc of [readme, adr, changelog]) expect(doc).not.toMatch(/migrated by the role that\s+migrated it first/);
+    for (const doc of [adr, changelog]) expect(doc).toContain(rule);
+  });
+
+  /** The part of the README between two bold headings. */
+  const part = (from: string, to: string) => {
+    const at = readme.indexOf(from);
+    expect(at, from).toBeGreaterThan(-1);
+    return readme.slice(at, readme.indexOf(to, at));
+  };
+  const inOrder = (text: string, needles: string[]) => {
+    const at = needles.map((n) => text.indexOf(n));
+    expect(at, needles.join(" < ")).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  };
+
+  it("SEC-checker-ui-p2b-1 / p2b-3 / p2b-4: a refused database is replaced, not repaired by hand", () => {
+    const steps = part("**`db:migrate` is refused**", "**Changing the migration owner**");
+    inOrder(steps, ["Only these causes of a refusal are harmless", "`role_switched`", "`schema_migrations_foreign_owner`", "In every other case, stop", "Do not repair the database by hand", "not even to look", "dropdb -i -h <host> -p <port> <name> && createdb -T template0 ", "Stop the web app", "**new** server", "Delete the old server"]);
+    // The table has no other reason: these two never have a harmless cause.
+    for (const reason of ["schema_migrations_not_a_table", "schema_migrations_trigger"]) expect(steps).not.toContain(`| \`${reason}\` |`);
+    expect(steps).not.toContain("```sql");
+    expect(readme).not.toMatch(/DROP TRIGGER|DROP TABLE|DROP VIEW|REASSIGN OWNED|\\dp|\\drds|\\d public|ALTER DATABASE [^`]* SET |SET ROLE NONE/);
+    expect(adr).toMatch(/It is then replaced, not repaired by hand/);
+    expect(changelog).toMatch(/replace the database, do not repair it by hand/);
+  });
+
+  it("SEC-checker-ui-p3-1 / p3-5: a replacement never copies template1, and the commands name their server", () => {
+    // Every createdb and dropdb in the README, in case a second one is added.
+    const commands = [...readme.matchAll(/(?:createdb|dropdb) [^&`]*/g)].map((m) => m[0]);
+    expect(commands.length).toBeGreaterThanOrEqual(2);
+    for (const c of commands) expect(c, c).toMatch(/-h <host> -p <port> <name>/);
+    for (const c of commands) expect(c, c).toMatch(c.startsWith("createdb") ? /-T template0 -O <migration login>/ : /^dropdb -i /);
+    expect(readme).toMatch(/If other applications use that server, delete only this database/);
+    expect(adr).toMatch(/created from `template0`, because `template1` may hold planted objects/);
+  });
+
+  it("SEC-checker-ui-p3-2: a planted table gives `failed`, and that means replace the database too", () => {
+    const steps = part("**`db:migrate` is refused**", "**Changing the migration owner**");
+    inOrder(steps, ["**`db:migrate` fails**", "an object already exists", "treat it like a refusal that you did not cause", "In every other case, stop", "a failed run as described above", "Do not repair the database by hand"]);
+    expect(adr).not.toContain("None is known to affect migration 0001");
+    expect(adr).toMatch(/None is known to run during migration 0001, but one with the name of a new table or index makes it fail/);
+    expect(changelog).toMatch(/`failed` run if the server log says that an object already exists/);
+  });
+
+  it("SEC-checker-ui-p3-3: the README undoes every form of the operator's own default role", () => {
+    const row = /\| `role_switched` \|.*?Then run `db:migrate` again\. \|/.exec(readme)?.[0] ?? "";
+    inOrder(row, ["You set a default role", "connected to **another** database", "`ALTER ROLE <migration login> RESET role;`", "`ALTER ROLE <migration login> IN DATABASE <name> RESET role;`", "`ALTER DATABASE <name> RESET role;`", "In `PGOPTIONS`: remove it"]);
+  });
+
+  it("SEC-checker-ui-p3-4: the owner change covers an owner of the database or of schema public", () => {
+    const steps = part("**Changing the migration owner**", "`DATABASE_URL` is validated in every");
+    inOrder(steps, ["only if you trust the owner of the database and the owner of schema `public`", "Run `db:migrate` as the present owner", "Run `db:migrate` as the new role", "with the first line of step 2", "`ALTER DATABASE <name> OWNER TO <new>;`", "`ALTER SCHEMA public OWNER TO <new>;`", "`REVOKE CREATE ON SCHEMA public FROM <old>;`"]);
+  });
+
+  it("SEC-checker-ui-p3-6: README and ADR name the case that is not logged as `failed`", () => {
+    for (const doc of [readme, adr]) expect(doc).toMatch(/Database errors are logged only as `failed`\. One exception[^:]*: if the server ends the connection during the run[^.]*unhandled `error` event[^.]*\./);
+  });
+
+  it("SEC-checker-ui-p3-6: the documents do not promise that nothing is applied after a lost connection", () => {
+    // Reproduced on 17.11: a connection ended during COMMIT left migration 0001 applied.
+    for (const doc of [readme, adr]) expect(doc).toMatch(/unhandled `error` event[^|]{0,120}\. [^|]{0,40}[Nn]othing is applied[^.]*, unless the connection ends during the final COMMIT/);
+    expect(readme).toMatch(/Run `db:migrate` again: it applies only what is missing\. If it stops like this again, continue as for "`db:migrate` fails"/);
+  });
+
+  it("SEC-checker-ui-p3-2 / p3-3: a failed run is explained first, and a right is granted only after the pin", () => {
+    const steps = part("**`db:migrate` fails**", "Only these causes of a refusal are harmless");
+    // Without the pin, Tab completion in psql ran a planted operator as the superuser (reproduced on 17.11).
+    inOrder(steps, ["If that log shows nothing", "probably did not reach the server", "default role for the migration login yourself, undo it first", "A missing right you can grant", "psql", "paste `SET search_path = pg_catalog, pg_temp;` as the first line", "Tab key", "an object already exists"]);
+    expect(readme).toMatch(/for all logins[^|]*\| [^|]*start `psql` with `PGOPTIONS='-c role=none'` and use `ALTER ROLE ALL RESET role;`/);
+  });
+
+  it("SEC-checker-ui-p2b-1: every psql command that the README tells a superuser to run comes after the search_path pin", () => {
+    const upgrade = part("**Database upgraded from PostgreSQL 14 or earlier:**", "**`db:migrate` is refused**");
+    inOrder(upgrade, ["SET search_path = pg_catalog, pg_temp;", "REVOKE CREATE ON SCHEMA public FROM PUBLIC;", "\\dn+ public", "do not drop it by hand"]);
+    const code = part("**Changing the migration owner**", "`DATABASE_URL` is validated in every").split("```")[1]!;
+    expect(code.replace(/^sql /, "").startsWith("SET search_path = pg_catalog, pg_temp;")).toBe(true);
+    expect(code).not.toMatch(/SELECT|\\d/);
+  });
+
+  it("SEC-checker-ui-g14-4: the README says how to change the migration owner, for every table of every migration", () => {
+    const steps = part("**Changing the migration owner**", "`DATABASE_URL` is validated in every");
+    inOrder(steps, ["Run `db:migrate` as the present owner", "GRANT CREATE ON SCHEMA public TO <new>;", "OWNER TO <new>", "Run `db:migrate` as the new role"]);
+    const dir = path.join(repoRoot, "db/migrations");
+    const sql = fs.readdirSync(dir).map((f) => read(`db/migrations/${f}`)).join("\n");
+    const tables = [...sql.matchAll(/^CREATE TABLE (?:IF NOT EXISTS )?(?:public\.)?(\w+)/gm)].map((m) => m[1]!);
+    expect(tables).toEqual(expect.arrayContaining(["check_snapshots", "share_links", "report_requests"]));
+    const moved = [...steps.matchAll(/ALTER TABLE public\.(\w+) OWNER TO <new>;/g)].map((m) => m[1]!);
+    expect(moved.sort()).toEqual(["schema_migrations", ...tables].sort());
+  });
+
+  it("SEC-checker-ui-p2b-5: README, ADR and CHANGELOG say that a schema swap runs code as the migration owner", () => {
+    for (const doc of [readme, adr, changelog]) expect(doc).toMatch(/swap[^.]*run code as the migration owner/);
+  });
+
+  it("SEC-checker-ui-g14-1: the app login must not own the database; ALTER ROLE ... SET role is refused", () => {
+    for (const doc of [readme, adr]) expect(doc).toMatch(/app login must not own the database/);
+    expect(adr).toMatch(/`ALTER ROLE \.\.\. SET role`[^.]*refused/);
+  });
+
+  it("SEC-checker-ui-g14-3 / g14-5 / g14-6: README, ADR and CHANGELOG name the limits that remain", () => {
+    for (const [name, doc] of [["readme", readme], ["adr", adr], ["changelog", changelog]] as const) {
+      expect(doc, name).toMatch(/INSERT or UPDATE on `schema_migrations`[^.]*not refused/);
+      expect(doc, name).toMatch(/without `public`[^.]*G-15/);
+      expect(doc, name).toMatch(/owner of schema `public`[^.]*swap[^.]*G-13/);
+    }
+  });
+
+  it("only database errors are logged as a bare `failed`; an invalid DATABASE_URL is named", () => {
+    for (const doc of [readme, adr]) expect(doc).not.toMatch(/(Every|All) other errors? (is|are) (still )?logged only as `failed`/);
+  });
+
+  it("the two code comments match the behaviour (JUDGE-checker-ui-p3-1, p3-2)", () => {
+    const comment = (rel: string) => oneLine(read(rel).replace(/^\s*\* ?/gm, ""));
+    expect(comment("apps/web/src/server/db/role-guard.ts")).toContain("the database owner where `pg_database_owner` owns the schema (default since PostgreSQL 15)");
+    expect(comment("apps/web/src/server/checker-ui/deps.ts")).toMatch(/the API and the OG image answer 503, `\/g\/\{token\}` a 200/);
+    expect(comment("apps/web/src/server/checker-ui/deps.ts")).not.toMatch(/every request answers 503|one log line/);
   });
 });
