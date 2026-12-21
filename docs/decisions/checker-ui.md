@@ -346,15 +346,43 @@ No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge 
 
 | Finding | Severity | Ruling | Due |
 | --- | --- | --- | --- |
-| SEC-checker-ui-p4-1: the `role_switched` steps do not ask for the `search_path` pin; Tab can run a planted operator | LOW | ACCEPTED | With G-15 |
-| SEC-checker-ui-p4-2: a retired migration owner that created the data roles can give itself their rights | INFO | ACCEPTED | With G-15 |
-| SEC-checker-ui-p4-3: a lock timeout gives `failed`, and the text can lead to a needless replacement | INFO | ACCEPTED | With G-15 |
-| SEC-checker-ui-p4-4: the upgrade steps do not say that `ok` does not prove a clean database | INFO | ACCEPTED | With G-15 |
+| SEC-checker-ui-p4-1: the `role_switched` steps do not ask for the `search_path` pin; Tab can run a planted operator | LOW | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
+| SEC-checker-ui-p4-2: a retired migration owner that created the data roles can give itself their rights | INFO | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
+| SEC-checker-ui-p4-3: a lock timeout gives `failed`, and the text can lead to a needless replacement | INFO | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
+| SEC-checker-ui-p4-4: the upgrade steps do not say that `ok` does not prove a clean database | INFO | ACCEPTED | **Closed** on 2026-12-21, see the next section (was: with G-15) |
 
 "With G-15" means before the web app or the maintenance worker first runs in production. On a server that was upgraded from PostgreSQL 14 or earlier, or that other people's logins share, p4-1 is due before the first production `db:migrate`.
 The exact text and test are in section 4 of the verdict; the security-auditor must check them when they are applied.
 
 **Difference from the audit (p4-1):** the auditor recommends the fix before the first production `db:migrate` in every case. The judge does not require it, because the commands as written are safe, and on a new 17.11 server the
-hostile login could not create objects in the other database. Until it is fixed: paste `SET search_path = pg_catalog, pg_temp;` before those commands.
+hostile login could not create objects in the other database. The README now has this line before those commands (p4-1 is closed).
 
 Still required before the first production `db:migrate`: JUDGE-g14-1 (CI) and the Supabase staging check. G-13 and G-15 keep their conditions. No waiver has been recorded for any gate.
+
+## Documentation follow-up to G-14 (judge, 2026-12-21; source `.reviews/checker-ui/g-14-docs/verdict.md`)
+
+Decision: **SHIP**. SEC-checker-ui-p4-1 to p4-4 are closed. G-14 stays closed. No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected.
+
+**Correction of two pass-4 texts of the judge:** `NOLOGIN` alone does not end sessions that are already open, and `db:migrate` does check a planted `schema_migrations`. The builder's wording is accepted for both.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p5-1: after an owner change, rights that the old owner gave to other logins survive (role membership, table grants, policies) | LOW (auditor: INFO) | ACCEPTED | G-15; in any case before the migration owner of a production database is changed |
+| SEC-checker-ui-p5-2: the query that ends the old sessions matches nothing if the name is misspelt, without a warning | INFO | ACCEPTED | The same |
+| SEC-checker-ui-p5-3: no advice for a lock that does not end | INFO | ACCEPTED | G-15 |
+| JUDGE-checker-ui-p5-4: an integration test fails if the server accepts connections more than 2 s late (1 of 32 runs) | LOW | ACCEPTED | G-15 |
+| JUDGE-checker-ui-p5-5: 6 of 24 removed or changed statements are not noticed by the documentation tests | INFO | ACCEPTED | G-15 |
+
+**Severity change (p5-1):** raised to LOW, because another login could still delete all rows after every documented step, and step 1 does not ask whether the old migration owner is trusted.
+
+**Rejected fix proposals:**
+
+- p5-1, a query on `pg_auth_members`: it does not show table grants and policies, so it would suggest that nothing is left (reproduced). Instead: if the old login is not trusted, replace the database.
+- p5-3, `pg_blocking_pids`: shows the other session only during the 5 seconds in which `db:migrate` waits. Instead: list the sessions of the database.
+
+**Gate G-15 (extended):** G-15 is closed only when p5-1 to p5-5 are done too; text and test are in section 5 of the verdict. The G-15 row in ADR 0003 does not list them yet; the builder adds them with the same change.
+G-13 (e) does not cover p5-1. G-13 is unchanged.
+
+**Until p5-1 is fixed:** if the old migration login is not trusted, do not change the owner; replace the database.
+
+Still required before the first production `db:migrate`: JUDGE-g14-1 (CI) and the Supabase staging check. No waiver has been recorded for any gate.

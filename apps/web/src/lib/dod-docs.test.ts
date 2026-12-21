@@ -295,12 +295,13 @@ describe("G-14: the documents describe migrate() and the role guard as they are 
     return new RegExp(`^\\| ${id} \\|[^\\n]*$`, "m").exec(section)?.[0] ?? "";
   };
 
-  it("G-14: the parts closed by passes 1 to 3; p3-1 to p3-3 are open until pass 4 says SHIP", () => {
+  it("G-14: every part is closed, each by its verdict", () => {
     const row = gate("Preconditions for the first public deployment", "G-14");
     expect(row).toContain("closed by `.reviews/checker-ui/g-14/verdict.md`");
     expect(row).toMatch(/g14-1[^|*]*is closed by `\.reviews\/checker-ui\/g-14\/verdict-pass2\.md`/);
     expect(row).toMatch(/p2b-1[^|*]*p2b-2[^|*]*are closed by `\.reviews\/checker-ui\/g-14\/verdict-pass3\.md`/);
-    expect(row).toMatch(/\*\*Open: SEC-checker-ui-p3-1[^|]*p3-2[^|]*p3-3[^|]*verdict-pass4\.md` says SHIP/);
+    expect(row).toMatch(/p3-1[^|*]*p3-2[^|*]*p3-3[^|*]*are closed by `\.reviews\/checker-ui\/g-14\/verdict-pass4\.md`\. \*\*Closed\.\*\*/);
+    expect(row).not.toMatch(/Open:|pending review/);
   });
 
   it("G-15 and the extended G-13 have the conditions of the verdict", () => {
@@ -382,6 +383,34 @@ describe("G-14: the documents describe migrate() and the role guard as they are 
     // Without the pin, Tab completion in psql ran a planted operator as the superuser (reproduced on 17.11).
     inOrder(steps, ["If that log shows nothing", "probably did not reach the server", "default role for the migration login yourself, undo it first", "A missing right you can grant", "psql", "paste `SET search_path = pg_catalog, pg_temp;` as the first line", "Tab key", "an object already exists"]);
     expect(readme).toMatch(/for all logins[^|]*\| [^|]*start `psql` with `PGOPTIONS='-c role=none'` and use `ALTER ROLE ALL RESET role;`/);
+  });
+
+  it("SEC-checker-ui-p4-1 to p4-4: the pin comes first in the table too; old login, timeout and a misleading `ok` are named", () => {
+    const row = /\| `role_switched` \|.*?Then run `db:migrate` again\. \|/.exec(readme)?.[0] ?? "";
+    inOrder(row, ["connected to **another** database", "first paste `SET search_path = pg_catalog, pg_temp;`", "`ALTER ROLE <migration login> RESET role;`", "`ALTER ROLE ALL RESET role;`, after the same first line"]);
+    const owner = part("**Changing the migration owner**", "`DATABASE_URL` is validated in every");
+    inOrder(owner, ["`REVOKE CREATE ON SCHEMA public FROM <old>;`", "can still give itself their rights", "`ALTER ROLE <old> NOLOGIN;`"]);
+    const failed = part("**`db:migrate` fails**", "Only these causes of a refusal are harmless");
+    inOrder(failed, ["A timeout usually means that another session", "run `db:migrate` again when it has ended", "shows an error that you cannot explain"]);
+    const upgrade = part("**Database upgraded from PostgreSQL 14 or earlier:**", "**`db:migrate` is refused**");
+    inOrder(upgrade, ["4. List the objects in `public`", "can still log `ok` (gate G-13)", "replace the database"]);
+  });
+
+  it("SEC-checker-ui-p4-2 / p4-4: NOLOGIN is followed by ending open sessions, and the one checked object is named", () => {
+    // Reproduced on 17.11: a session opened before NOLOGIN still took qr_maintenance and deleted all rows.
+    const owner = part("**Changing the migration owner**", "`DATABASE_URL` is validated in every");
+    inOrder(owner, ["start `psql` again with the first line of step 2", "`ALTER ROLE <old> NOLOGIN;`", "does not end sessions that are already open", "`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '<old>';`"]);
+    // migrate() does refuse a planted schema_migrations; it looks for no other planted object.
+    expect(readme).toMatch(/Apart from `schema_migrations`, `db:migrate` does not look for them and can still log `ok` \(gate G-13\)/);
+  });
+
+  it("G-14: the plan does not call a closed pass pending", () => {
+    const plan = oneLine(read("docs/plans/checker-ui.md"));
+    const section = plan.slice(plan.indexOf("## Plan change requests (builder, gate G-14)"));
+    expect(section).not.toMatch(/pending review/);
+    for (const verdict of ["verdict.md", "verdict-pass2.md", "verdict-pass3.md", "verdict-pass4.md"]) {
+      expect(section, verdict).toContain(`closed by \`.reviews/checker-ui/g-14/${verdict}\``);
+    }
   });
 
   it("SEC-checker-ui-p2b-1: every psql command that the README tells a superuser to run comes after the search_path pin", () => {

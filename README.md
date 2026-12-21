@@ -245,9 +245,9 @@ completing a name with the Tab key can call one.
    fails with `permission denied for schema public`, and its log says only `failed`.
 3. Check the result with `\dn+ public` and `\l+`: only trusted roles may have `C` (an entry that starts with `=` is
    `PUBLIC`). A `REVOKE` by the wrong role changes nothing and only prints a warning.
-4. List the objects in `public` with their owners. The revoke does not remove them, and a migration that uses an unqualified name could
-   run them as the migration owner. If there is one that you do not know, do not drop it by hand: replace the database, as described under
-   "`db:migrate` is refused".
+4. List the objects in `public` with their owners. Apart from `schema_migrations`, `db:migrate` does not look for them and can still log
+   `ok` (gate G-13). The revoke does not remove them, and a migration that uses an unqualified name could run them as the migration owner.
+   If there is one that you do not know, do not drop it by hand: replace the database, as described under "`db:migrate` is refused".
 
    ```sql
    SET search_path = pg_catalog, pg_temp;
@@ -269,15 +269,16 @@ all four.
 
 **`db:migrate` fails** (`outcome: "failed"`): this is a database error; the log of the PostgreSQL server shows it. If that log shows nothing,
 `db:migrate` probably did not reach the server: check `DATABASE_URL` and the network. If you set a default role for the migration login yourself, undo it first,
-as in the table below. A missing right you can grant: open `psql` and paste `SET search_path = pg_catalog, pg_temp;` as the first line, because
-without it even the Tab key can run planted code. But if the server log says that an object already exists, or shows an error that you cannot explain, someone else may have planted
-an object: treat it like a refusal that you did not cause, and replace the database as described below.
+as in the table below. A timeout usually means that another session, such as a backup, holds a lock: run `db:migrate` again when it has ended.
+A missing right you can grant: open `psql` and paste `SET search_path = pg_catalog, pg_temp;` as the first line, because without it even the Tab key
+can run planted code. But if the server log says that an object already exists, or shows an error that you cannot explain, someone else may have
+planted an object: treat it like a refusal that you did not cause, and replace the database as described below.
 
 Only these causes of a refusal are harmless, and only if you made the change yourself:
 
 | Reason | Your own change | What to do |
 | --- | --- | --- |
-| `role_switched` | You set a default role for the migration login, for this database, for all logins or in `PGOPTIONS`. | Undo every form that you used. As an administrator, connected to **another** database: `ALTER ROLE <migration login> RESET role;`, `ALTER ROLE <migration login> IN DATABASE <name> RESET role;` or `ALTER DATABASE <name> RESET role;`. For all logins: start `psql` with `PGOPTIONS='-c role=none'` and use `ALTER ROLE ALL RESET role;`. In `PGOPTIONS`: remove it. Then run `db:migrate` again. |
+| `role_switched` | You set a default role for the migration login, for this database, for all logins or in `PGOPTIONS`. | Undo every form that you used. As an administrator, connected to **another** database: first paste `SET search_path = pg_catalog, pg_temp;`, because without it even the Tab key can run planted code. Then `ALTER ROLE <migration login> RESET role;`, `ALTER ROLE <migration login> IN DATABASE <name> RESET role;` or `ALTER DATABASE <name> RESET role;`. For all logins: start `psql` with `PGOPTIONS='-c role=none'` and use `ALTER ROLE ALL RESET role;`, after the same first line. In `PGOPTIONS`: remove it. Then run `db:migrate` again. |
 | `schema_migrations_foreign_owner` | You ran `db:migrate` with another login than before. | Run it with the login that you used before. To change the login for good, see "Changing the migration owner". |
 
 **In every other case, stop: someone else could change this database.** That includes every `schema_migrations_not_a_table`, every
@@ -323,6 +324,10 @@ migration owner or a superuser, not even to look: a `psql` command such as `\d` 
 4. If you retire the old role, start `psql` again with the first line of step 2. If the old role owns the database or schema `public`, it
    keeps its power over `public` until you change that owner too: `ALTER DATABASE <name> OWNER TO <new>;` or
    `ALTER SCHEMA public OWNER TO <new>;`. Then: `REVOKE CREATE ON SCHEMA public FROM <old>;`.
+   If the old role created `qr_web` and `qr_maintenance`, it can still give itself their rights and read or delete all rows. If nothing else
+   uses it, end its login: `ALTER ROLE <old> NOLOGIN;`. That does not end sessions that are already open, so end them next:
+   `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '<old>';`. Never do this to `postgres` or another administrator
+   login that you need.
 
 `DATABASE_URL` is validated in every `NODE_ENV` (web, migrations, maintenance worker): only `sslmode`, `sslrootcert`
 (absolute path), `application_name` and `connect_timeout` are allowed, each once; any non-loopback host needs

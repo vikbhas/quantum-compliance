@@ -27,7 +27,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   `report-gate`; CI gets a Postgres 17 service pinned by digest.
 - ADR 0003.
 
-### Security (checker-ui, gate G-14, pending review)
+### Security (checker-ui, gate G-14)
 - `npm run db:migrate` no longer runs a lock function, a `schema_migrations` relation, a trigger on it or a schema that another login
   planted: it pins `search_path`, qualifies the advisory-lock call, and checks `public.schema_migrations` before and after locking it. If the
   check fails, it changes nothing and logs `refused` with a reason: `role_switched` (a role is set on the login or the database),
