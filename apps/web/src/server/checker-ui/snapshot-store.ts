@@ -45,7 +45,7 @@ export class PgSnapshotStore implements SnapshotStore {
     // One atomic statement. On conflict the no-op update keeps the existing row (and its
     // created_at/expires_at) and makes RETURNING yield it, so exactly one row comes back.
     const { rows } = await this.db.query<SnapshotRow>(
-      `INSERT INTO check_snapshots AS s (check_id, host, result, created_at, expires_at)
+      `INSERT INTO public.check_snapshots AS s (check_id, host, result, created_at, expires_at)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (check_id) DO UPDATE SET check_id = s.check_id
        RETURNING ${SNAPSHOT_COLUMNS}`,

@@ -9,7 +9,7 @@ function fakeDb(counts: Record<string, number> = {}) {
   const db: Queryable = {
     async query<R>(text: string, params?: readonly unknown[]) {
       calls.push({ text, params });
-      const table = /DELETE FROM (\w+)/.exec(text)?.[1] ?? "";
+      const table = /DELETE FROM public\.(\w+)/.exec(text)?.[1] ?? "";
       return { rows: [] as R[], rowCount: counts[table] ?? 0 };
     },
   };
@@ -22,9 +22,9 @@ describe("retention sweep (plan §3)", () => {
     const { db, calls } = fakeDb({ share_links: 2, report_requests: 1 });
     const out = await sweep(db, now);
     expect(out).toEqual({ share_links: 2, report_requests: 1, check_snapshots: 0 });
-    expect(calls.map((c) => /DELETE FROM (\w+)/.exec(c.text)?.[1])).toEqual(["share_links", "report_requests", "check_snapshots"]);
+    expect(calls.map((c) => /DELETE FROM public\.(\w+)/.exec(c.text)?.[1])).toEqual(["share_links", "report_requests", "check_snapshots"]);
     for (const c of calls) {
-      expect(c.text).toMatch(/WHERE expires_at < \$1$/);
+      expect(c.text).toMatch(/WHERE expires_at OPERATOR\(pg_catalog\.<\) \$1$/);
       expect(c.params).toEqual([now]);
     }
   });

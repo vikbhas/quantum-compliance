@@ -386,3 +386,195 @@ G-13 (e) does not cover p5-1. G-13 is unchanged.
 **Until p5-1 is fixed:** if the old migration login is not trusted, do not change the owner; replace the database.
 
 Still required before the first production `db:migrate`: JUDGE-g14-1 (CI) and the Supabase staging check. No waiver has been recorded for any gate.
+
+## Gate G-15, pass 1 (judge, 2026-12-21; source `.reviews/checker-ui/g-15/verdict.md`)
+
+Decision: **FIX-AND-REREVIEW. G-15 stays open.** SEC-checker-ui-g14-5, p3-6, p5-1 to p5-3, JUDGE-checker-ui-p5-4 and p5-5 are closed. The builder's deviations (plan change request 24) are accepted.
+No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced all eight findings of the auditor.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p6-1: a connection that dies silently blocks its caller without limit | LOW | ACCEPTED | G-15 (new condition) |
+| SEC-checker-ui-p6-2: at default isolation `repeatable read`, the limit of 3 share links does not hold | LOW | ACCEPTED | Next pass; at the latest before `SHARE_LINKS=enabled` |
+| SEC-checker-ui-p6-3: the runbooks accept a login that deletes nothing, and can run a planted operator | LOW | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p6-4: the source check misses most ways to forget a schema | INFO | DEFERRED | G-13, before migration 0002 merges |
+| SEC-checker-ui-p6-5: false statements about the integration tests' limit and about the role guard's query | INFO | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p6-6: test files create and drop roles that other test files use | LOW (auditor: INFO) | ACCEPTED | Next pass |
+| SEC-checker-ui-p6-7: the list of sessions does not show a session in another database | INFO | ACCEPTED | Next pass |
+| SEC-checker-ui-p6-8: the sweep logs `ok` with 0 rows also for a login that does not inherit the rights of `qr_maintenance` | INFO | ACCEPTED | Text: next pass. Operator check: before the worker first runs in production |
+| JUDGE-checker-ui-p6-9: `worker:maintenance` does not end after SIGTERM | LOW | ACCEPTED | G-15 (new condition) |
+
+**Why the commit is blocked without a MEDIUM finding:** DoD 6. As in the follow-up and in G-14, a false statement in the documents is corrected before the commit, whatever its severity.
+
+**Severity change (p6-6):** raised to LOW, because it can make a DoD run fail (7 of 12 runs under provocation, 0 of 12 without).
+
+**Rejected:**
+
+- "A lost COMMIT counts towards the share limit" as a defect: the server stored the link, and the limit fails on the safe side. ADR 0003 describes it.
+- p6-1, `query_timeout` of 7 s for every pool: `db:migrate` sends a migration file as one query, and the server counts its limit per statement, so a legitimate migration could fail (reproduced). `db:migrate` gets 60 s.
+- p6-8, a check at the start of the worker: it would refuse a non-superuser table owner, whose sweep works. The README gets the query instead.
+
+**Unexplained failure of a p2b-2 test (build log):** p6-6 and the old 2 s limit both fit; neither can be proven. No sign of a defect in `migrate.ts` was found.
+
+**Gate G-15 (extended):** closed only when p6-1 and p6-9 are fixed too, and the documents are corrected (p6-3, p6-5). **Gate G-13 (extended):** also p6-4. No waiver has been recorded for any gate.
+
+## Gate G-15, pass 2 (judge, 2026-12-22; source `.reviews/checker-ui/g-15/verdict-pass2.md`)
+
+Decision: **FIX-AND-REREVIEW. G-15 stays open.** SEC-checker-ui-p6-1 to p6-3 and p6-5 to p6-8 are closed; JUDGE-checker-ui-p6-9 is not. The builder's eight differences from the pass 1 patch are accepted.
+No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced p7-1, p7-2 and p7-6 to p7-8; p7-3 to p7-5 are accepted on the auditor's evidence.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p7-1: a repeated or group signal (Ctrl-C) cuts off a running sweep, although the documents promise otherwise | LOW | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p7-2: a value from a request, put between quotes as the runbooks say, can delete every row or run a command | LOW | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p7-3: the session list does not show which session was left behind | INFO | ACCEPTED, solved by p7-6 | Next pass |
+| SEC-checker-ui-p7-4: a migration of more than 60 s leaves no line in the server log | INFO | ACCEPTED (text) | Next pass |
+| SEC-checker-ui-p7-5: a killed integration run leaves two roles | INFO | ACCEPTED (text) | Next pass |
+| JUDGE-checker-ui-p7-6: a silently lost session keeps its transaction and locks, by default for up to two hours | LOW | ACCEPTED | G-15 (new condition) |
+| JUDGE-checker-ui-p7-7: the test for a silent Redis often passes without the limit that it should prove | INFO | ACCEPTED (test) | Next pass |
+| JUDGE-checker-ui-p7-8: `worker:tls` does not end after SIGTERM | LOW | ACCEPTED | With p7-1 |
+| A silent Redis connection of the web app and `worker:tls` | INFO | DEFERRED | Before the first public deployment |
+
+**Decisions:**
+
+- p7-1: `process.on` alone is not enough. The `tsx` command kills its program if a signal is not confirmed within about 60 ms, so both workers start with `node --import tsx`. Signals within 2 s count as one; after that, the next one ends the
+  process, so that a person can always stop a shutdown that hangs. This applies to both workers.
+- p7-2: `psql` reads the value from a file (`\set` with `cat`, then `:'value'`). Advice to check the value by eye and `\prompt` are rejected: `psql` runs the rest of a pasted text with line breaks as commands.
+- p7-6: every transaction sets `idle_in_transaction_session_timeout` to 30 s with `SET LOCAL`. It is not a startup parameter, so a pooler does not have to accept one. A mail transport must therefore give up well before 30 s, or send outside the
+  transaction (before any mail transport in production).
+- The test helpers `int-global-setup.ts`, `migrate-run.ts` and `worker-run.ts` may be left out of the unit coverage: no product code, run only by `npm run test:int`, and a unit test must check that no product file imports them. The threshold stays 90%.
+
+**Rejected as defects:** raw ioredis errors in the worker's log (host and port, no password); the isolation level that is set twice; two minutes for `test:int`.
+
+**Gate G-15 (extended):** closed only when p7-1, p7-2, p7-6 and p7-8 are fixed too. **Gate G-13:** unchanged, with p6-4. No waiver has been recorded for any gate.
+
+## Gate G-15, pass 3 (judge, 2026-12-22; source `.reviews/checker-ui/g-15/verdict-pass3.md`)
+
+Decision: **FIX-AND-REREVIEW. G-15 stays open.** SEC-checker-ui-p7-1 to p7-5, JUDGE-checker-ui-p7-6 to p7-8 and JUDGE-checker-ui-p6-9 are closed. The builder's seven differences from the pass 2 patch are accepted.
+No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced p8-1 to p8-5 and p8-8; p8-6 and p8-7 are accepted on the auditor's evidence. No product code has to change.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p8-1: README and ADR 0002 promise exit code 0 also for a signal while a worker starts | INFO | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p8-2: if `mktemp` fails, the runbook names the current directory for `rm -r` | LOW (auditor: INFO) | ACCEPTED | Next pass |
+| SEC-checker-ui-p8-3: a wrong `EMAIL_HMAC_KEY` passes every check of the runbook and deletes nothing | LOW (auditor: INFO) | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p8-4: with `AUTOCOMMIT off` in `~/.psqlrc`, `DELETE 1` is shown and nothing is deleted | LOW (auditor: INFO) | ACCEPTED | Next pass |
+| SEC-checker-ui-p8-5: `SET LOCAL` replaces a stricter limit of the login | INFO | ACCEPTED (text) | Next pass |
+| SEC-checker-ui-p8-6: an editor can keep a copy of the address | INFO | ACCEPTED (text) | Next pass |
+| SEC-checker-ui-p8-7: the import check misses some forms | INFO | ACCEPTED (test) | Next pass |
+| JUDGE-checker-ui-p8-8: gate G-8 asks for a role setting that has no effect, and does not name the 30 s | INFO | ACCEPTED (gate text) | Next pass; in any case before any mail transport in production |
+
+**Decisions:**
+
+- p8-1 blocks the commit under DoD 6, by the rule recorded for pass 1: a false statement is corrected before the commit, whatever its severity. p8-3 blocks it like p6-3: an operator who follows the runbook can record an erasure that did not happen.
+- p8-2 and p8-4 would not block alone, by the reasoning for p4-1: each needs an unusual condition on the operator's side.
+- The limit for a mail transport (well below 30 s, or send outside the transaction) belongs to **G-8**, not to G-1 to G-6 as pass 2 said. A setting on the role `qr_web` does not reach its members, and `SET LOCAL` would replace it.
+- p8-5: the app keeps its fixed 30 s; a stricter limit must be set in `pool.ts`.
+
+**Rejected as defects:** a stalled npm that turns one signal into two (the job runs again, and ADR 0003 says it); the duration of `test:int`.
+
+**Gate G-15:** closed only when p8-1 and p8-3 are fixed too and pass 4 says SHIP. No waiver has been recorded for any gate.
+
+## Gate G-15, pass 4 (judge, 2026-12-23; source `.reviews/checker-ui/g-15/verdict-pass4.md`)
+
+Decision: **NOT SHIP (FIX-AND-REREVIEW). G-15 stays open.** SEC-checker-ui-p8-1 to p8-7 and JUDGE-checker-ui-p8-8 are closed. The builder's six differences from the pass 3 patch and the changed comment in `retention/main.ts` are accepted.
+No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced both findings. All DoD commands pass; only DoD 6 (documents) is not met. No product code has to change.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p9-1: README, "Before a runbook", step 2: the directory has no quotes, and the text after "If it prints an error" is false in some cases | LOW (auditor: INFO) | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p9-2: a `mktemp` that reports success and prints nothing makes step 1 name the current directory | INFO | REJECTED | none: no real `mktemp` is known to do this, and no sentence is false |
+
+**Decisions:**
+
+- p9-1 blocks the commit by the rule recorded for pass 1: a false statement is corrected before the commit, whatever its severity. The README names three causes for an error and says that `key.txt` is then empty. If the terminal is still in the directory of step 1, none of the causes applies; if the name of the
+  directory is mistyped or has a space, `key.txt` does not exist. p6-5 (harmless) and p2b-2 (false only with an unusual setting) were blocked by the same rule.
+- The missing quotes alone would not block, by the reasoning for p4-1 and p8-2.
+- p9-1 does not block production by itself, because mail is off there. G-15 does, as long as it is open.
+- The closing edits in `verdict-pass3.md` must not be applied: they name `verdict-pass4.md` as the verdict that closes the gate.
+
+**Gate G-15:** closed only when p9-1 is fixed, somebody other than the judge has checked the fix, and a judge says SHIP. This was the last of four passes, so the user decides how to go on. No waiver has been recorded for any gate.
+
+## Gate G-15, pass 5 (judge, 2026-12-23; source `.reviews/checker-ui/g-15/verdict-pass5.md`)
+
+Decision: **NOT SHIP (FIX-AND-REREVIEW). G-15 stays open.** SEC-checker-ui-p9-1 is closed. The builder's two differences from the pass 4 patch are accepted, also the correction in step 5, which was not on the list: the old sentence was false for a host.
+No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced p10-1 and p10-3 and confirmed p10-2 by reading. All DoD commands pass; only DoD 6 (documents) is not met. No product code has to change.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p10-1: README, "Before a runbook", step 4: after a wrong email address, the text says to correct the file and repeat step 4, but not to compute the key again | LOW | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p10-2: `docs/blockers/checker-ui.md` describes the old README | INFO | ACCEPTED | At once; in any case before the G-15 commit |
+| SEC-checker-ui-p10-3: four changes of the README are not found by the tests | INFO | ACCEPTED (test) | With p10-1 |
+
+**Decisions:**
+
+- p10-1 blocks the commit by the rule for p6-3 and p8-3: an operator who follows the runbook can record an erasure that did not happen. Here `DELETE 1` is shown and the row of another person is deleted. No sentence is false, so the rule on false statements does not apply.
+- The reasoning for p4-1, p8-2 and p8-4 does not apply: a wrong address in the file is not an unusual condition, because step 4 is written for it, and the written instruction itself leads to the wrong deletion.
+- p10-1 does not block production by itself, because mail is off there. G-15 does, as long as it is open.
+
+**Gate G-15:** closed only when p10-1 and p10-2 are fixed, somebody other than the judge has checked the fix, and a judge says SHIP. A further pass needs the user's decision. No waiver has been recorded for any gate.
+
+## Gate G-15, pass 6 (judge, 2026-12-23; source `.reviews/checker-ui/g-15/verdict-pass6.md`)
+
+Decision: **NOT SHIP (FIX-AND-REREVIEW). G-15 stays open.** SEC-checker-ui-p10-1 and p10-3 are closed; p10-2 is replaced by p11-7. The builder's text (one rule: after a mistake, delete the directory and start again at step 1) is accepted instead of the pass 5 judge's text,
+which could still delete the row of another person. The other README changes of this pass are accepted too.
+No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The judge reproduced p11-1, p11-2, p11-3 (default database) and p11-8. All DoD commands pass; only DoD 6 (documents) is not met. No product code has to change.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p11-1: in the wrong database, a host gives `t` and `DELETE 1`, and the right row stays | LOW | ACCEPTED (text) | Before `SHARE_LINKS=enabled` or any mail transport in production, whichever is first |
+| SEC-checker-ui-p11-2: README, "Before a runbook", step 5: "The address itself does not get to `psql` or the database server" | INFO | ACCEPTED | Before the G-15 commit |
+| SEC-checker-ui-p11-3: `psql` reconnects by itself, without the `search_path` of step 3 | INFO | ACCEPTED (text) | As p11-1 |
+| SEC-checker-ui-p11-4: no advice if `rm -r` fails | INFO | ACCEPTED (text) | As p11-1 |
+| SEC-checker-ui-p11-5: the text does not say that a wrong `DELETE` cannot be undone and should be recorded | INFO | ACCEPTED (text) | As p11-1 |
+| SEC-checker-ui-p11-6: "do the steps first" also covers step 5, which belongs at the end | INFO | ACCEPTED (text) | As p11-1 |
+| SEC-checker-ui-p11-7: `docs/blockers/checker-ui.md` is out of date | INFO | ACCEPTED | At once; in any case before the G-15 commit |
+| SEC-checker-ui-p11-8: three changes of the runbooks are not found by the tests | INFO | ACCEPTED (test) | With p11-2 |
+
+**Decisions:**
+
+- p11-2 blocks the commit by the rule recorded for pass 1: a false statement is corrected before the commit, whatever its severity. A sentence about the result of a step is not false only because somebody could ignore the step. But it must be true in every situation in which the text itself brings the operator to it.
+  After `request.txt` in step 4 for an address, the text says to start again; the operator does so, finishes, and reads step 5. The sentence is false then. p9-1 was the same: false after a mistyped directory, which the text also tells the operator to avoid.
+- p11-1 does not block. The rule for p6-3 and p8-3 is about an operator who follows the runbook. In p8-3 the text did not name the key among the checks, and in p10-1 the written instruction led to the wrong row. Here step 3 names the right database, and nothing in the text leads to another one. No sentence is false. It is a missing check.
+  "An unusual condition" (p4-1) is not the reason, because a wrong connection is not unusual.
+- p11-3 does not block, by the reasoning for p4-1: it needs a changed `search_path` and planted operators. A lost connection is "an interruption", also if `psql` reconnects by itself; the text should name it, because `psql` reports success.
+- Until `SHARE_LINKS` or a mail transport is enabled, the app stores no snapshot and no report request, so p11-1 to p11-6 do not block the first production run. G-15 does, as long as it is open.
+- A new share link after a takedown (builder's list) is gate G-9 already.
+
+**Gate G-15:** closed only when p11-2 and p11-7 are fixed, somebody other than the judge has checked the fix, and a judge says SHIP. A further pass needs the user's decision. No waiver has been recorded for any gate.
+
+## Gate G-15, pass 7 (judge, 2026-12-23; source `.reviews/checker-ui/g-15/verdict-pass7.md`)
+
+Decision: **SHIP. Gate G-15 is closed.** SEC-checker-ui-p11-2, p11-7 and p11-8 are closed. The builder's difference from the pass 6 patch ("for example") is accepted: with the whole message in `request.txt`, the server's log
+also held a name and a street. No HIGH, CRITICAL or MEDIUM finding was raised, so none was rejected. The user allowed this pass; no waiver was given.
+
+| Finding | Severity | Ruling | Due |
+| --- | --- | --- | --- |
+| SEC-checker-ui-p12-1: no document says how long the database server's log is kept, or what to do with it after an erasure | INFO | ACCEPTED, not blocking | See "Open items after G-15" |
+| JUDGE-checker-ui-p12-2: ADR 0002 still had the status "pending review round 2", although round 4 ended with SHIP; a heading in `docs/decisions/tls-checker.md` still said "pending checker-ui review" | INFO | ACCEPTED | **Closed** with the G-15 commit |
+
+**Decisions:**
+
+- The sentences that the email address is not stored (README "PDF report" and retention table, ADR 0003 §1) and the row "Server logs (no IP address, no email address, no tokens)" on `/privacy` are **not false** because of the mistake in step 4 of the runbook. They say what the
+  app does with the address of a PDF request, and the code does that: the address goes only to the HMAC and to the mailer, never into a query or a log line. An erasure request is another source: its address is in our mailbox and in `request.txt` also without a mistake.
+- The rule of pass 6 (a sentence must be true in every situation in which the text itself brings the operator to it) does not lead to another result: step 5 was a statement about the runbook, read at its end; these are not.
+- "Server logs" on `/privacy` has no limit in its wording. What it covers is decided with the legal review for G-11; until then the page keeps its "Draft" banner.
+- p12-1 does not block: no sentence is false, and no erasure of rows is recorded wrongly. CLAUDE.md asks for a retention period for every table; a log is not a table, but it can hold personal data.
+
+### Open items after G-15
+
+ADR 0003 §6 to §9 refer to this list. The other gates there still apply.
+
+| Item | Owner | Deadline |
+| --- | --- | --- |
+| SEC-checker-ui-p11-1, p11-3 to p11-6: missing checks and advice in the runbooks (text) | builder | Before `SHARE_LINKS=enabled` or any mail transport in production, whichever is first |
+| SEC-checker-ui-p12-1: set a retention period for the database server's log; document it, and say in step 5 what to do if the log holds the value | operator (setting), builder (text) | The same |
+| `/privacy`: decide whether "Server logs" includes the logs of the database server and of a reverse proxy, and describe how requests that people send us are processed | **user**, with the legal review for G-11 | Before the first public deployment |
+| A silent Redis connection of the web app and `worker:tls` is not replaced | builder | Before the first public deployment |
+| The query for the rights of the maintenance login returns `t` (README, "Known limits") | operator | Before the maintenance worker first runs in production |
+| Alert if no `retention_sweep` line appears for an hour | operator | Recommended before that; not a gate |
+| JUDGE-g14-1: the CI e2e and Semgrep jobs | builder, when the user decides | Before the first production `db:migrate` |
+| Supabase staging check | operator | Before the first production `db:migrate` |
+| SEC-checker-ui-p6-4: the source check misses most ways to forget a schema | builder | With G-13, before migration 0002 merges |
+
+No waiver has been recorded for any gate.

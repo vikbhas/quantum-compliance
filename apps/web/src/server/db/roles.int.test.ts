@@ -5,17 +5,16 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEnv } from "@/lib/env";
 import { migrate } from "./migrate";
-import { createDb, type Db } from "./pool";
-import { DB_DIR, createTestDb, type TestDb } from "./testing";
+import type { Db } from "./pool";
+import { DB_DIR, createTestDb, testPool, withoutLookup, type TestDb } from "./testing";
 
 /**
  * E1: Supabase-style anon/authenticated roles get nothing; qr_web and qr_maintenance get
- * exactly their privileges. Uses SET ROLE inside a rolled-back transaction, so the connecting
+ * exactly their privileges. anon and authenticated come from int-global-setup.ts. Uses SET ROLE inside a rolled-back transaction, so the connecting
  * role must be a superuser (CI service and local dev).
  */
 let t: TestDb;
 let admin: Db;
-const created: string[] = [];
 
 /** An empty database with Supabase's default privileges: anon/authenticated get every new object in public. */
 async function createSupabaseLikeDb(): Promise<TestDb> {
@@ -28,14 +27,7 @@ async function createSupabaseLikeDb(): Promise<TestDb> {
 }
 
 beforeAll(async () => {
-  admin = createDb(loadEnv().DATABASE_URL!, { max: 1 });
-  for (const role of ["anon", "authenticated"]) {
-    const exists = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [role]);
-    if (exists.rows.length === 0) {
-      await admin.query(`CREATE ROLE ${role} NOLOGIN`);
-      created.push(role);
-    }
-  }
+  admin = testPool(await withoutLookup(loadEnv().DATABASE_URL!), { max: 1 });
   t = await createSupabaseLikeDb();
   // The migration run (with default-privileges.sql and roles.sql) must take the default grants away again.
   await migrate(t.db, { migrationsDir: path.join(DB_DIR, "migrations"), rolesFile: path.join(DB_DIR, "roles.sql") });
@@ -47,7 +39,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await t?.drop();
-  for (const role of created) await admin.query(`DROP ROLE IF EXISTS ${role}`);
   await admin?.end();
 });
 
@@ -225,7 +216,7 @@ describe("E1: database roles and RLS", () => {
       const u = new URL(d.url);
       u.username = owner;
       u.password = "";
-      ownerDb = createDb(u.toString(), { max: 1 });
+      ownerDb = testPool(u.toString(), { max: 1 });
       expect(await migrate(ownerDb, { migrationsDir: dir, rolesFile: path.join(DB_DIR, "roles.sql") })).toEqual(["0001_checker_ui", "0002_extension"]);
 
       const facts = async (fn: string) =>

@@ -1,6 +1,6 @@
 # ADR 0002: Free TLS checker (module 1)
 
-- Status: Accepted (round 2 fixes applied; pending review round 2)
+- Status: Accepted. Review round 4 verdict: SHIP (`.reviews/tls-checker/round-4/verdict.md`)
 - Date: 2026-12-14
 - Plan: [docs/plans/tls-checker.md](../plans/tls-checker.md)
 - Implements ADR 0001 §2 "Free TLS check" and closes the ADR 0001 §8 gap "exact SSRF denylist and egress firewall".
@@ -260,9 +260,13 @@ capabilities are not needed for it. There is no listing endpoint.
 
 ### 7. Consumer runtime
 
-The consumer is a TypeScript entry point run with `tsx` (`npm run worker:tls`), so it reuses the
-shared zod schemas and grading code without a separate build. `tsx` is a runtime dependency of
-`apps/web`. A bundled build can replace it later without changing behaviour.
+The consumer is a TypeScript entry point run with `node --import tsx` (`npm run worker:tls`), so
+it reuses the shared zod schemas and grading code without a separate build. After SIGTERM or
+SIGINT it takes no new check, stores the results of running ones and ends with exit code 0. If
+Redis does not answer, it may wait without a limit; another signal after 2 s ends it (ADR 0003
+§1, "End of the maintenance worker"). A signal while the program is still loading ends it at
+once, with the signal's default effect. `tsx` is a runtime dependency of `apps/web`. A bundled
+build can replace it later without changing behaviour.
 
 ## Consequences
 

@@ -142,7 +142,7 @@ Design: [ADR 0003](docs/adr/0003-checker-ui.md), plan: [docs/plans/checker-ui.md
 - **Share links are off in production by default** (`SHARE_LINKS` unset = `disabled`): no share button,
   `POST /api/v1/shares` answers 503 `share_disabled`, `/g/*` and its OG image answer 404. Do not set
   `SHARE_LINKS=enabled` in production before the preconditions in ADR 0003 "Preconditions for `SHARE_LINKS=enabled`
-  in production" (G-7, G-9, G-10, G-12) are met; that is a product decision for the owner, recorded in
+  in production" (G-7, G-9, G-10, G-12 and the open items named there) are met; that is a product decision for the owner, recorded in
   `docs/decisions/checker-ui.md`.
 - `/privacy` shows `PRIVACY_CONTACT_EMAIL` (privacy questions, Art. 17 and takedown requests). Production refuses to
   start without it, or with a reserved/placeholder domain (`.invalid`, `.example`, `.test`, `.localhost`, `.alt`,
@@ -181,10 +181,9 @@ npm run worker:maintenance -w @quantumready/web   # retention sweep every 15 min
 - `db:migrate` must run as the role that owns `public.schema_migrations`; any other role is refused, a superuser too (G-14). It pins
   its `search_path`, and uses that table only if the session runs as the login itself and the table is an ordinary table, owned by
   that login, without a trigger. Otherwise it changes nothing, exits 1 and logs `outcome: "refused"` with a reason; see "`db:migrate`
-  is refused" below. Database errors are logged only as `failed`. One exception: if the server ends the connection during the run, the
-  process stops with exit code 1 and an unhandled `error` event instead of that line (gate G-15). Then nothing is applied, unless the
-  connection ends during the final COMMIT. Run `db:migrate` again: it applies only what is missing. If it stops like this again, continue as for
-  "`db:migrate` fails" below.
+  is refused" below. Database errors are logged only as `failed`, also if the server ends the connection during the run. Then nothing is
+  applied, unless the connection ends during the final COMMIT: then everything may be applied, although the log says `failed`. The same holds if no
+  answer to the final COMMIT arrives within 60 s. Run `db:migrate` again: it applies only what is missing. If it fails again, continue as for "`db:migrate` fails" below.
 - `public` stays in the `search_path` of the migration, and other objects that another role planted there are not checked. The
   owner of schema `public` (by default the database owner) could also swap the schema while `db:migrate` runs, and so run
   code as the migration owner; this is not prevented (gate G-13).
@@ -223,9 +222,24 @@ Known limits:
 
 - INSERT or UPDATE on `schema_migrations` is not refused yet (gate G-13). A login that has it can make `db:migrate` skip a later migration
   without an error. So never run `GRANT ... ON ALL TABLES IN SCHEMA public` for the app login.
-- The app and the retention sweep use table names without `public` (gate G-15). Another login with CREATE on the database can create a
-  schema named like the app login or the maintenance login, with tables of the same names. Their queries then use those tables, and
-  expired rows stay in `public`.
+- The retention sweep needs a login that is a member of `qr_maintenance`. With a login that is not a member of `qr_maintenance`, or does not
+  inherit its rights, but was given DELETE by hand, RLS hides every row: the sweep logs `ok` with 0 rows, and expired rows stay. Before the
+  first start, run this as the maintenance login; it must return `t`: `SELECT pg_catalog.pg_has_role(current_user, 'qr_maintenance', 'USAGE');`.
+
+The queries of the stores and of the sweep name every table with `public` and every operator and function with `pg_catalog`; the role guard pins
+its `search_path` instead. So a schema of another login, for example one named like the app login, or a changed `search_path` cannot replace them (gate G-15).
+
+A database query without an answer is given up after 7 s (`db:migrate`: 60 s), and the API then answers 503. After SIGTERM or SIGINT, the maintenance
+worker takes no new job, finishes a running sweep and ends with exit code 0, also if PostgreSQL or Redis does not answer: normally at once if it is
+idle, and at the latest after about 35 s. One exception: until the worker has reached Redis for the first time, a signal ends it at once, in a shell
+with exit code 130 (Ctrl-C) or 143 (SIGTERM); no sweep is running then. So let a supervisor wait at least 40 s before it kills the worker. Several
+signals within 2 s count as one, because Ctrl-C reaches both npm and the worker. After that, another signal, for example a second Ctrl-C, ends the
+worker at once, without finishing the sweep; the next sweep deletes what is left. `npm run worker:tls` ends in the same way after its running checks,
+normally within about 15 s. But if Redis does not answer, or has never answered, it may not end by itself: send the second signal. A signal while its
+program is still loading, right after the start, ends it at once, with the same exit codes as above.
+
+Start every `psql` in this README with the option `-X`. Without it, a setting in `~/.psqlrc` such as `AUTOCOMMIT off` can undo your changes when you
+leave `psql`, although it has shown `DELETE 1`.
 
 **Database upgraded from PostgreSQL 14 or earlier:** there `PUBLIC` usually still has CREATE on schema `public`, so the app
 refuses with reason `schema_create`. Do these steps in one `psql` session, in this order, **before** the next `db:migrate`. Begin the session with
@@ -268,11 +282,20 @@ Then restart the app: a refusal lasts for the life of the process.
 all four.
 
 **`db:migrate` fails** (`outcome: "failed"`): this is a database error; the log of the PostgreSQL server shows it. If that log shows nothing,
-`db:migrate` probably did not reach the server: check `DATABASE_URL` and the network. If you set a default role for the migration login yourself, undo it first,
-as in the table below. A timeout usually means that another session, such as a backup, holds a lock: run `db:migrate` again when it has ended.
+`db:migrate` probably did not reach the server: check `DATABASE_URL` and the network. Or one migration file needed more than 60 s in total: then split
+it. If you set a default role for the migration login yourself, undo it first, as in the table below. A timeout usually means that another session,
+such as a backup, holds a lock: run `db:migrate` again when it has ended. If the server log says that the connection was terminated, for example
+because the server was restarted, run `db:migrate` again. Do the same if it says `unexpected EOF on client connection`, `could not receive data from
+client` or `terminating connection due to idle-in-transaction timeout`: then the connection was lost on the way. Wait a minute first: the lost
+session can keep its locks until 30 s after its last statement, then the server ends it. If `unexpected EOF` comes back in every run, a migration
+file may need more than 120 s: split it.
 A missing right you can grant: open `psql` and paste `SET search_path = pg_catalog, pg_temp;` as the first line, because without it even the Tab key
 can run planted code. But if the server log says that an object already exists, or shows an error that you cannot explain, someone else may have
-planted an object: treat it like a refusal that you did not cause, and replace the database as described below.
+planted an object: treat it like a refusal that you did not cause, and replace the database as described below. If a lock does not end, open `psql` in this
+database, paste `SET search_path = pg_catalog, pg_temp;` as the first line, and list the sessions:
+`SELECT pid, usename, application_name, backend_start FROM pg_stat_activity WHERE datname = current_database();`. If there is a login that you do
+not know, stop and find out who uses it. If the list shows no other session, a session in another database can hold the lock, because
+roles belong to the whole server: `SELECT pid, datname, usename, application_name, backend_start FROM pg_stat_activity WHERE datname IS NOT NULL;`.
 
 Only these causes of a refusal are harmless, and only if you made the change yourself:
 
@@ -307,7 +330,8 @@ migration owner or a superuser, not even to look: a `psql` command such as `\d` 
 **Changing the migration owner** (only for a database that is not refused):
 
 1. Continue only if you trust the owner of the database and the owner of schema `public`: they can replace a table between these steps
-   (gate G-13). Run `db:migrate` as the present owner. Continue only if it logs `ok`: the checks above have then passed.
+   (gate G-13). If you do not trust the old login, do not change the owner: replace the database, as described under "`db:migrate` is refused".
+   Run `db:migrate` as the present owner. Continue only if it logs `ok`: the checks above have then passed.
 2. In `psql`, as a superuser, in this database. Keep the first line:
 
    ```sql
@@ -326,8 +350,9 @@ migration owner or a superuser, not even to look: a `psql` command such as `\d` 
    `ALTER SCHEMA public OWNER TO <new>;`. Then: `REVOKE CREATE ON SCHEMA public FROM <old>;`.
    If the old role created `qr_web` and `qr_maintenance`, it can still give itself their rights and read or delete all rows. If nothing else
    uses it, end its login: `ALTER ROLE <old> NOLOGIN;`. That does not end sessions that are already open, so end them next:
-   `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '<old>';`. Never do this to `postgres` or another administrator
-   login that you need.
+   `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '<old>';`. Write the name exactly as
+   `SELECT rolname FROM pg_roles;` shows it, and run the query again until it returns no rows. Never do this to `postgres` or another
+   administrator login that you need. These steps do not take back rights that the old role gave to other logins.
 
 `DATABASE_URL` is validated in every `NODE_ENV` (web, migrations, maintenance worker): only `sslmode`, `sslrootcert`
 (absolute path), `application_name` and `connect_timeout` are allowed, each once; any non-loopback host needs
@@ -349,17 +374,83 @@ migration owner or a superuser, not even to look: a `psql` command such as `\d` 
 No IP address, user agent, cookie or referrer is stored. Logs drop `email`, `token`, `ip` and URL keys
 (`redactFields` in `log.ts`) and carry `rcptRef`, the first 16 hex characters of the recipient key, instead.
 
+### Before a runbook: a value from a request
+
+The two runbooks below need a value that somebody else wrote. Never type or paste it into `psql` or a shell, not even between quotes: a quote or
+a line break in it can delete other rows or run a command. Take it from a file instead, one value at a time.
+
+For the next value, and after a mistake or an interruption, also if you notice it only after a `DELETE`, leave `psql`, delete the directory as in
+step 5 and start again at step 1. Do not correct or reuse the old files: an old `key.txt` gives no error, and the runbook can then delete the rows of
+another person, or none.
+
+1. In a terminal, create an empty directory that only your account can read, and show its name:
+
+   ```bash
+   dir="$(mktemp -d)" && cd "$dir" && pwd
+   ```
+
+   If it prints an error or no directory, stop. Otherwise save the value in the new directory as `request.txt`: plain text, one line, without quotes.
+   Use an editor with its own window, because in an editor that runs in the terminal, control characters in a pasted text can act as commands. A host
+   must be in lowercase A-label form, as the checker shows it, without a dot at the end.
+2. Only for an email address: compute its key, and use `key.txt` instead of `request.txt` in step 4. In `apps/web`, first run this and paste the
+   `EMAIL_HMAC_KEY` of the web app that uses this database, without quotes that a settings file has around it; it is not shown and does not get into
+   the shell history. A wrong key of 32 or more characters gives no error: `ok` in step 4 is `t` all the same, and the runbook deletes nothing. If the
+   key was changed, requests stored before that need the old key: repeat the runbook from step 1 with it, even if the new key has
+   deleted a row.
+
+   ```bash
+   read -rs EMAIL_HMAC_KEY; export EMAIL_HMAC_KEY
+   ```
+
+   Then run this, also in `apps/web`, with the directory from step 1 between the quotes. If it prints an error, stop, and do not use `key.txt`.
+   Usual causes: the command does not run in `apps/web`, the directory is mistyped, `request.txt` is missing or does not hold exactly one valid
+   address, or `EMAIL_HMAC_KEY` is shorter than 32 characters.
+
+   ```bash
+   node --import tsx -e 'const { EmailSchema } = require("@quantumready/shared"); const { recipientKey } = require("./src/server/checker-ui/rate-limit.ts"); const key = process.env.EMAIL_HMAC_KEY ?? ""; if (key.length < 32) throw new Error("EMAIL_HMAC_KEY is missing or too short"); const address = EmailSchema.safeParse(require("node:fs").readFileSync(process.argv[1], "utf8").replace(/\r?\n$/, "")); if (address.error) throw new Error("not one valid address"); process.stdout.write(recipientKey(address.data, key));' "<directory>/request.txt" > "<directory>/key.txt"
+   ```
+
+3. Start `psql -X` in the directory from step 1, connected to the database of the web app that the request is about, as a login that is a member of
+   `qr_maintenance` and inherits its rights (check: "Known limits"); DELETE granted by hand is not enough. Paste
+   `SET search_path = pg_catalog, pg_temp;` as the first line, because without it a planted operator can run.
+4. Paste these two lines. `psql` takes the content of the file as data, whatever it contains:
+
+   ```sql
+   \set value `cat request.txt`
+   SELECT :'value' AS value, :'value' ~ '^[a-z0-9.-]+$' AS ok;
+   ```
+
+   Continue only if `ok` is `t` and the value is the right one. Then it is also safe in the names of Redis keys. A computed key does not show whose
+   address it is, so check the address in `request.txt` instead; this helps only if the file has not changed since step 2. Otherwise stop and start
+   again at step 1, as described above.
+5. When you have finished, delete the directory that step 1 printed with `rm -r "<directory>"`, because it holds personal data. Also delete copies
+   that your editor keeps elsewhere, for example in its local history. Then close the terminal, which after step 2 still has `EMAIL_HMAC_KEY`. The
+   database server's log can hold everything that step 4 read from a file, also by mistake: for example a host, a computed key or, from
+   `request.txt`, an address.
+
 ### Runbook: Art. 17 erasure requests
 
-Run as an operator role with DELETE (for example `qr_maintenance`), in one transaction:
+Do the steps in "Before a runbook" first. Then, for everything about a host (share links and report requests are deleted with the snapshots):
 
 ```sql
--- Everything about a domain (snapshots; share links and report requests cascade):
-DELETE FROM check_snapshots WHERE host = $1;          -- $1 = the lowercase A-label host
--- Everything about an email address ($1 = HMAC-SHA-256(EMAIL_HMAC_KEY, canonical address) as 64 hex,
--- computed with recipientKey() in apps/web/src/server/checker-ui/rate-limit.ts):
-DELETE FROM report_requests WHERE recipient_key = $1;
+DELETE FROM public.check_snapshots WHERE host = :'value';
 ```
+
+This deletes only this exact host. If the request is about the whole domain, do the same for every other host of it, such as the one with `www.`. If
+the value is the domain itself, this shows them:
+
+```sql
+SELECT DISTINCT host FROM public.check_snapshots WHERE host LIKE '%.' || :'value';
+```
+
+For everything about an email address, with its key from step 2:
+
+```sql
+DELETE FROM public.report_requests WHERE recipient_key = :'value';
+```
+
+`DELETE 0` means that no row matched, or that this login cannot see the rows. Check the command, the value, for an address also `EMAIL_HMAC_KEY`,
+the database and the login before you record success. If one of them was wrong, start again at step 1 of "Before a runbook".
 
 Then delete the 24 h Redis result keys of that host if a check is still live (`tlscheck:result:*`, `tlscheck:host:{host}`),
 and for an address the ledgers `report:rcpt:u:{key}` and `report:rcpt:a:{key}`. Record the request (date, scope,
@@ -369,12 +460,18 @@ operator) outside the product database.
 
 A domain owner may ask us to remove public share pages of their domain (contact: `PRIVACY_CONTACT_EMAIL`, shown on
 `/privacy`). Verify
-the request comes from the domain (an email from an address at the domain, or a DNS TXT record), then as an operator
-role with DELETE:
+the request comes from the domain (an email from an address at the domain, or a DNS TXT record).
+Do the steps in "Before a runbook" first. Then (share links are deleted with the snapshots):
 
 ```sql
-DELETE FROM check_snapshots WHERE host = $1;          -- $1 = the lowercase A-label host; share links cascade
+DELETE FROM public.check_snapshots WHERE host = :'value';
 ```
+
+This deletes only this exact host. If the request is about the whole domain, do the same for every other host of it; the runbook above shows how to
+find them.
+
+`DELETE 0` means that no row matched, or that this login cannot see the rows. Check the value, the database and the login before you record success. If
+one of them was wrong, start again at step 1 of "Before a runbook".
 
 `/g/{token}` then answers 404 at once; the per-instance OG image cache (100 entries) only serves snapshots that still
 resolve, so no restart is needed. Record the takedown outside the product database.
@@ -386,7 +483,7 @@ resolve, so no restart is needed. Record the takedown outside the product databa
 | `npm run lint` | ESLint (Next + typescript-eslint), zero warnings |
 | `npm run typecheck` | `tsc --noEmit` in every workspace |
 | `npm test` | Vitest with coverage thresholds |
-| `npm run test:int` | Postgres + Redis integration tests (`*.int.test.ts`): migrations from empty and with objects planted by another login, SQL stores (also as `qr_web` with RLS on), roles/RLS (`anon` denied, also on objects of later migrations), the catalog check of the migrated schema, the startup role guard, retention sweep, the P-RCPT Lua ledger, 90% coverage on that code. Needs `DATABASE_URL` of a superuser on a PostgreSQL 17.11 server (as in CI) (one throwaway database per test file) and Redis at `REDIS_URL` (default 127.0.0.1:6379; keys `qr_int:*`) |
+| `npm run test:int` | Postgres + Redis integration tests (`*.int.test.ts`): migrations from empty and with objects planted by another login, SQL stores (also as `qr_web` with RLS on, and with look-alike tables of another login), connections that the server ends or that go silent (pool, `db:migrate`, maintenance worker; ended ones also in the web handlers), the end of both workers after a signal, roles/RLS (`anon` denied, also on objects of later migrations), the catalog check of the migrated schema, the startup role guard, retention sweep, the P-RCPT Lua ledger, 90% coverage on that code. Needs `DATABASE_URL` of a superuser on a PostgreSQL 17.11 server (as in CI) and Redis at `REDIS_URL` (default 127.0.0.1:6379; keys `qr_int:*`, `bull:maintenance:*` in database 13, and `bull:tls-check:*` and `tlscheck:*` in database 14). Creates throwaway databases and roles, and `anon` and `authenticated` for the run if they do not exist (if a run is killed, they stay: drop them if nothing else uses them). Takes about 3 minutes, because the tests wait for the real limits; a lost answer alone takes `db:migrate` 2 minutes |
 | `npm run e2e` | Playwright against a production build (two servers: outbox mail and `SHARE_LINKS=enabled` on :3100; the production defaults, mail disabled and `SHARE_LINKS` unset, on :3101), the consumer and the `qr_e2e` Go worker. Needs Redis on 127.0.0.1:6379 (uses DB 15) and Postgres on 127.0.0.1:5432 with a trust-auth role and database `qr_e2e` (CI service; locally `CREATE ROLE qr_e2e LOGIN CREATEROLE; CREATE DATABASE qr_e2e OWNER qr_e2e;`). The app under test logs in as `qr_e2e_web`, a member of `qr_web` (global-setup creates it; locally, as a superuser, `CREATE ROLE qr_e2e_web LOGIN; GRANT qr_web TO qr_e2e_web;` once) |
 | `npm run go:vet` / `go:test` / `go:coverage` | `go vet` (also with `-tags qr_e2e`), `go test ./... -race`, coverage gate (>= 90% on `internal/`) |
 | `npm run go:e2e-check` | production `tlsworker` contains no `qr_e2e` test seam |

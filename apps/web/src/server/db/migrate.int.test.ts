@@ -3,11 +3,12 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { appDir } from "@/lib/runtime";
 import { migrate } from "./migrate";
-import { createDb, type Db } from "./pool";
-import { DB_DIR, createTestDb, type TestDb } from "./testing";
+import { dbMigrate } from "./migrate-run";
+import type { Db } from "./pool";
+import { DB_DIR, createTestDb, dbProxy, testPool, type TestDb } from "./testing";
 
 const TABLES = ["check_snapshots", "share_links", "report_requests"];
 
@@ -72,7 +73,7 @@ describe("G-14: migrate() runs no object planted by another login", () => {
     const u = new URL(d.url);
     u.username = role;
     u.password = "";
-    const db = createDb(u.toString(), { max: 1 });
+    const db = testPool(u.toString(), { max: 1 });
     cleanups.push(() => db.end());
     return db;
   }
@@ -91,7 +92,7 @@ describe("G-14: migrate() runs no object planted by another login", () => {
     const d = await createTestDb({ migrate: migrated });
     const login = `qr_g14_${randomBytes(4).toString("hex")}`;
     // Reverse order: connections, database, then the cluster-wide role.
-    const admin = createDb(new URL("/postgres", d.url).toString(), { max: 1 });
+    const admin = testPool(new URL("/postgres", d.url).toString(), { max: 1 });
     cleanups.push(async () => {
       await admin.query(`DROP ROLE IF EXISTS ${login}`);
       await admin.end();
@@ -421,7 +422,7 @@ describe("G-14: migrate() runs no object planted by another login", () => {
     const mig = `${login}_m`;
     await d.db.query(`CREATE ROLE ${mig} LOGIN SUPERUSER`);
     cleanups.unshift(async () => {
-      const admin = createDb(new URL("/postgres", d.url).toString(), { max: 1 });
+      const admin = testPool(new URL("/postgres", d.url).toString(), { max: 1 });
       await admin.query(`DROP ROLE IF EXISTS ${mig}`);
       await admin.end();
     });
@@ -464,5 +465,60 @@ describe("G-14: migrate() runs no object planted by another login", () => {
     await attacker.query("CREATE TABLE elsewhere.fk (v text REFERENCES public.schema_migrations)");
     await expect(migrate(d.db, OPTS)).rejects.toMatchObject({ reason: "schema_migrations_trigger" });
     expect(await ran()).toBe(false);
+  });
+});
+
+describe("SEC-checker-ui-p3-6: the server ends the connection of npm run db:migrate", () => {
+  let d: TestDb;
+  beforeEach(async () => {
+    d = await createTestDb({ migrate: false });
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await d.drop();
+  });
+
+  const tables = async () => (await d.db.query("SELECT 1 FROM pg_tables WHERE schemaname = 'public'")).rows.length;
+  /** `failed` and exit code 1, without an unhandled `error` event. */
+  function expectFailed(run: Awaited<ReturnType<typeof dbMigrate>>) {
+    expect(run.stderr).toBe("");
+    expect(JSON.parse(run.stdout.trim())).toMatchObject({ msg: "db_migrate", outcome: "failed" });
+    expect(run.status).toBe(1);
+  }
+  async function expectNextRun(applied: string) {
+    const next = await dbMigrate(d.url);
+    expect(JSON.parse(next.stdout.trim())).toMatchObject({ msg: "db_migrate", outcome: "ok", applied });
+    expect(next.status).toBe(0);
+  }
+
+  it("while it waits for the lock: `failed`, nothing is applied, the next run applies it", async () => {
+    await d.db.transaction(async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock(727001)");
+      const run = dbMigrate(d.url);
+      const waiting = "FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'advisory'";
+      await vi.waitFor(async () => expect((await d.db.query(`SELECT 1 ${waiting}`)).rows).toHaveLength(1), { timeout: 15_000, interval: 50 });
+      await d.db.query(`SELECT pg_terminate_backend(pid) ${waiting}`);
+      expectFailed(await run);
+    });
+    expect(await tables()).toBe(0);
+    await expectNextRun("0001_checker_ui");
+  });
+
+  it("during COMMIT, after the server ran it: `failed`, although 0001 is applied; the next run applies nothing", async () => {
+    let committing = false;
+    const proxy = await dbProxy(d.url, {
+      toServer: (b, { server }) => {
+        committing ||= b.includes("COMMIT\0");
+        server.write(b);
+      },
+      toClient: (b, { client }) => void (committing ? client.destroy() : client.write(b)),
+    });
+    try {
+      expectFailed(await dbMigrate(proxy.url));
+    } finally {
+      await proxy.close();
+    }
+    expect(await tables()).toBe(4);
+    await expectNextRun("none");
   });
 });

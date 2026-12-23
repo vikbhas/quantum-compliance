@@ -16,12 +16,14 @@ import { TlsCheckStore, redisKv } from "./store";
  */
 let deps: TlsCheckDeps | undefined;
 
-export function redisClient(url: string, opts: { forWorker?: boolean } = {}): Redis {
+export function redisClient(url: string, opts: { forWorker?: boolean; socketTimeoutMs?: number } = {}): Redis {
   const client = new Redis(url, {
     connectTimeout: 2_000,
     // BullMQ workers need unlimited retries and no command timeout on their blocking connection.
     maxRetriesPerRequest: opts.forWorker ? null : 1,
     ...(opts.forWorker ? {} : { commandTimeout: 2_000 }),
+    // Closes a connection that owes an answer and stays silent for so long; ioredis then connects again.
+    ...(opts.socketTimeoutMs ? { socketTimeout: opts.socketTimeoutMs } : {}),
   });
   client.on("error", () => {
     // Connection errors surface as failed commands (-> 503); never log the URL (it may hold a password).

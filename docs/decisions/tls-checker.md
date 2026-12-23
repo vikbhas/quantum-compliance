@@ -226,7 +226,7 @@ Source: `.reviews/tls-checker/round-4/verdict.md`. Decision: SHIP.
 No action: TE-tls-checker-r4-5 (round-3 PoC helpers predate the ruled `cert_key_too_small` code; the judge verified
 on intent, see the verdict).
 
-## Closed by checker-ui (builder, 2026-12-17; pending checker-ui review)
+## Closed by checker-ui (builder, 2026-12-17; the checker-ui review ended with SHIP in round 3)
 
 | # | How it was closed |
 | --- | --- |

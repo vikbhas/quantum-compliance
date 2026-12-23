@@ -30,6 +30,7 @@ export interface ReportRequestStore {
   /**
    * Inserts the pending row, runs `send` and commits only if `send` succeeds (P-RCPT step 4).
    * If `send` throws, no row exists afterwards; the role needs no DELETE privilege for that.
+   * `send` must end well before 30 s: then the server ends the waiting transaction (p7-6, db/pool.ts), and the row of a sent email is lost.
    */
   create(r: NewReportRequest, now: Date, send: () => Promise<void>): Promise<void>;
   /**
@@ -54,7 +55,7 @@ export class PgReportRequestStore implements ReportRequestStore {
   create(r: NewReportRequest, now: Date, send: () => Promise<void>): Promise<void> {
     return this.db.transaction(async (tx) => {
       await tx.query(
-        `INSERT INTO report_requests
+        `INSERT INTO public.report_requests
            (id, snapshot_id, recipient_key, locale, consent_text_version, confirm_token_hash, status, created_at, expires_at)
          VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)`,
         [r.id, r.snapshotId, r.recipientKey, r.locale, r.consentTextVersion, r.confirmTokenHash, now, addMs(now, RETENTION.pendingRequestMs)],
@@ -67,21 +68,21 @@ export class PgReportRequestStore implements ReportRequestStore {
     // One atomic UPDATE decides validity and counts the download (no check-then-act race).
     const { rows } = await this.db.query<ConfirmRow>(
       `WITH target AS (
-         SELECT r.id, r.status = 'pending' AS was_pending
-         FROM report_requests r
-         WHERE r.confirm_token_hash = $1
-           AND r.downloads < $5
-           AND ((r.status = 'pending' AND r.created_at > $3)
-             OR (r.status = 'confirmed' AND r.confirmed_at > $4))
+         SELECT r.id, r.status OPERATOR(pg_catalog.=) 'pending' AS was_pending
+         FROM public.report_requests r
+         WHERE r.confirm_token_hash OPERATOR(pg_catalog.=) $1
+           AND r.downloads OPERATOR(pg_catalog.<) $5
+           AND ((r.status OPERATOR(pg_catalog.=) 'pending' AND r.created_at OPERATOR(pg_catalog.>) $3)
+             OR (r.status OPERATOR(pg_catalog.=) 'confirmed' AND r.confirmed_at OPERATOR(pg_catalog.>) $4))
          FOR UPDATE
        )
-       UPDATE report_requests r SET
-         downloads = r.downloads + 1,
+       UPDATE public.report_requests r SET
+         downloads = r.downloads OPERATOR(pg_catalog.+) 1,
          status = 'confirmed',
          confirmed_at = COALESCE(r.confirmed_at, $2),
          expires_at = CASE WHEN target.was_pending THEN $6 ELSE r.expires_at END
-       FROM target, check_snapshots s
-       WHERE r.id = target.id AND s.id = r.snapshot_id AND s.expires_at > $2
+       FROM target, public.check_snapshots s
+       WHERE r.id OPERATOR(pg_catalog.=) target.id AND s.id OPERATOR(pg_catalog.=) r.snapshot_id AND s.expires_at OPERATOR(pg_catalog.>) $2
        RETURNING target.was_pending, r.id, r.recipient_key, r.locale, s.result`,
       [
         tokenHash,
