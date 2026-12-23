@@ -5,9 +5,9 @@ import { CONSENT_TEXT_VERSION } from "@quantumready/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrate } from "../db/migrate";
-import { createDb, pgDb, type Db } from "../db/pool";
+import { pgDb, type Db } from "../db/pool";
 import { checkSessionRole, sessionRoleFacts } from "../db/role-guard";
-import { DB_DIR, createTestDb, type TestDb } from "../db/testing";
+import { DB_DIR, createTestDb, testPool, type TestDb } from "../db/testing";
 import { sweep } from "../retention/sweep";
 import { PgReportRequestStore } from "./report-request";
 import { PgShareStore } from "./share";
@@ -54,7 +54,7 @@ function loginAs(r: string, url = t.url): Db {
   const u = new URL(url);
   u.username = r;
   u.password = "";
-  return createDb(u.toString(), { max: 1 });
+  return testPool(u.toString(), { max: 1 });
 }
 async function guardFor(r: string, url?: string) {
   const db = loginAs(r, url);

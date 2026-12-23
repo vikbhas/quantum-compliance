@@ -1,6 +1,6 @@
 /**
  * `npm run db:migrate`: applies db/default-privileges.sql, db/migrations and db/roles.sql to DATABASE_URL.
- * Wiring only; the runner is tested in migrate.int.test.ts.
+ * Wiring only; the runner is tested in migrate.int.test.ts, this program there and in migrate-main.int.test.ts.
  */
 import path from "node:path";
 import { loadMaintenanceEnv } from "@/lib/env";
@@ -21,7 +21,8 @@ async function main() {
     setExitCode(1);
     return;
   }
-  const db = createDb(env.DATABASE_URL, { max: 1 });
+  // One migration file is one query, and the server counts its 5 s per statement, so the limit for an answer is longer here (p6-1).
+  const db = createDb(env.DATABASE_URL, { max: 1, queryTimeoutMillis: 60_000 });
   try {
     const applied = await migrate(db, {
       migrationsDir: path.join(DB_DIR, "migrations"),

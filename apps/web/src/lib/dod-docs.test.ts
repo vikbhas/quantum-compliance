@@ -368,14 +368,16 @@ describe("G-14: the documents describe migrate() and the role guard as they are 
     inOrder(steps, ["only if you trust the owner of the database and the owner of schema `public`", "Run `db:migrate` as the present owner", "Run `db:migrate` as the new role", "with the first line of step 2", "`ALTER DATABASE <name> OWNER TO <new>;`", "`ALTER SCHEMA public OWNER TO <new>;`", "`REVOKE CREATE ON SCHEMA public FROM <old>;`"]);
   });
 
-  it("SEC-checker-ui-p3-6: README and ADR name the case that is not logged as `failed`", () => {
-    for (const doc of [readme, adr]) expect(doc).toMatch(/Database errors are logged only as `failed`\. One exception[^:]*: if the server ends the connection during the run[^.]*unhandled `error` event[^.]*\./);
-  });
-
-  it("SEC-checker-ui-p3-6: the documents do not promise that nothing is applied after a lost connection", () => {
-    // Reproduced on 17.11: a connection ended during COMMIT left migration 0001 applied.
-    for (const doc of [readme, adr]) expect(doc).toMatch(/unhandled `error` event[^|]{0,120}\. [^|]{0,40}[Nn]othing is applied[^.]*, unless the connection ends during the final COMMIT/);
-    expect(readme).toMatch(/Run `db:migrate` again: it applies only what is missing\. If it stops like this again, continue as for "`db:migrate` fails"/);
+  it("SEC-checker-ui-p3-6: a lost connection is logged as `failed`; README and ADR say when the changes are applied all the same", () => {
+    // Both cases are reproduced with the real command in migrate.int.test.ts.
+    for (const doc of [readme, adr]) {
+      expect(doc).toMatch(/Database errors are logged only as `failed`, also if the server ends the connection during the run[^.]*\. Then nothing is applied, unless the connection ends during the final COMMIT: then everything may be applied, although the log says `failed`\./);
+      expect(doc).not.toMatch(/One exception[^.]*server ends the connection|unhandled `error` event/);
+    }
+    expect(readme).toMatch(/Run `db:migrate` again: it applies only what is missing\. If it fails again, continue as for "`db:migrate` fails"/);
+    // Without this, "an error that you cannot explain" would send the operator to a needless replacement.
+    const failed = part("**`db:migrate` fails**", "Only these causes of a refusal are harmless");
+    inOrder(failed, ["If the server log says that the connection was terminated, for example because the server was restarted, run `db:migrate` again", "an object already exists"]);
   });
 
   it("SEC-checker-ui-p3-2 / p3-3: a failed run is explained first, and a right is granted only after the pin", () => {
@@ -404,9 +406,144 @@ describe("G-14: the documents describe migrate() and the role guard as they are 
     expect(readme).toMatch(/Apart from `schema_migrations`, `db:migrate` does not look for them and can still log `ok` \(gate G-13\)/);
   });
 
+  it("SEC-checker-ui-p5-1 to p5-3, JUDGE-checker-ui-p5-5: the limits of retiring an owner and of waiting for a lock; warnings and labels", () => {
+    const owner = part("**Changing the migration owner**", "`DATABASE_URL` is validated in every");
+    inOrder(owner, ["If you do not trust the old login, do not change the owner", "If nothing else uses it, end its login", "Write the name exactly as `SELECT rolname FROM pg_roles;` shows it", "until it returns no rows", "Never do this to `postgres` or another administrator login that you need", "do not take back rights that the old role gave to other logins"]);
+    const failed = part("**`db:migrate` fails**", "Only these causes of a refusal are harmless");
+    inOrder(failed.slice(failed.indexOf("replace the database as described below")), ["replace the database as described below", "If a lock does not end", "`SET search_path = pg_catalog, pg_temp;` as the first line", "`SELECT pid, usename, application_name, backend_start FROM pg_stat_activity WHERE datname = current_database();`", "stop and find out who uses it"]);
+    const row = /\| `role_switched` \|.*?Then run `db:migrate` again\. \|/.exec(readme)?.[0] ?? "";
+    expect(row).toContain("because without it even the Tab key can run planted code");
+    expect(adr).toMatch(/gate G-14 \(closed, `\.reviews\/checker-ui\/g-14\/verdict-pass4\.md`\)/);
+    expect(changelog).toContain("### Security (checker-ui, gate G-14) ");
+    for (const id of ["SEC-checker-ui-p5-1 (LOW)", "p5-2, p5-3 (INFO)", "p5-4 (LOW)", "p5-5 (INFO)"]) expect(gate("Preconditions for the first public deployment", "G-15"), id).toContain(id);
+  });
+
+  it("SEC-checker-ui-p6-1 to p6-8: limits, isolation, runbooks, the login of the sweep, and the integration tests' limits", () => {
+    for (const [name, doc] of [["readme", readme], ["adr", adr], ["changelog", changelog]] as const) {
+      expect(doc, name).toMatch(/queries of the stores and of the (retention )?sweep name every table with `public`[^.]*role guard pins its `search_path` instead/);
+      expect(doc, name).toMatch(/not a member of `qr_maintenance`, or does not inherit its rights, but was given DELETE by hand/);
+    }
+    expect(readme).toContain("it must return `t`: `SELECT pg_catalog.pg_has_role(current_user, 'qr_maintenance', 'USAGE');`");
+    expect(readme).toContain("The same holds if no answer to the final COMMIT arrives within 60 s.");
+    expect(adr).toMatch(/7 s limit for an answer \(`db:migrate`: 60 s[^)]*\)\. Every transaction runs at READ COMMITTED/);
+    expect(adr).toContain("A single query runs at the default level");
+    expect(adr).toMatch(/the call rejects after 7 s without an answer[^.]*14 s[^.]*\. The server may still have stored the change/);
+    expect(adr).toMatch(/closed, unless the answer still arrives while ROLLBACK waits/);
+    const before = part("### Before a runbook", "### Runbook: Art. 17");
+    inOrder(before, ["Never type or paste it into `psql` or a shell, not even between quotes", 'dir="$(mktemp -d)" && cd "$dir" && pwd', "If it prints an error or no directory, stop. Otherwise save the value", "as `request.txt`: plain text, one line", "Use an editor with its own window", "is not shown and does not get into the shell history", "read -rs EMAIL_HMAC_KEY; export EMAIL_HMAC_KEY", "Then run this, also in `apps/web`, with the directory from step 1 between the quotes. If it prints an error, stop, and do not use `key.txt`", "Usual causes: the command does not run in `apps/web`, the directory is mistyped, `request.txt` is missing or does not hold exactly one valid address, or `EMAIL_HMAC_KEY` is shorter than 32 characters", "a member of `qr_maintenance` and inherits its rights", "DELETE granted by hand is not enough", "`SET search_path = pg_catalog, pg_temp;` as the first line", "\\set value `cat request.txt` SELECT :'value' AS value, :'value' ~ '^[a-z0-9.-]+$' AS ok;", "Continue only if `ok` is `t` and the value is the right one", "A computed key does not show whose address it is, so check the address in `request.txt` instead", "only if the file has not changed since step 2", "Otherwise stop and start again at step 1", "delete the directory that step 1 printed with `rm -r \"<directory>\"`, because it holds personal data", "Then close the terminal, which after step 2 still has `EMAIL_HMAC_KEY`"]);
+    // SEC-checker-ui-p9-1, p10-3: false if the directory is mistyped.
+    expect(before).not.toContain("is then empty");
+    for (const [from, to] of [["### Runbook: Art. 17", "Then delete the 24 h Redis"], ["### Runbook: domain-owner takedown", "then answers 404 at once"]] as const) {
+      const runbook = part(from, to);
+      inOrder(runbook, ['the steps in "Before a runbook" first', "DELETE FROM public.check_snapshots WHERE host = :'value';", "`DELETE 0` means that no row matched, or that this login cannot see the rows", "before you record success"]);
+      // SEC-checker-ui-p7-2: a value inside quotes that a person types can delete every row or run a command.
+      expect(runbook).not.toMatch(/\$1|single quotes|'</);
+    }
+    const failed = part("**`db:migrate` fails**", "Only these causes of a refusal are harmless");
+    // Reproduced on 17.11: the server logs the loss as an unexpected EOF, and the lost session keeps its locks for up to 30 s.
+    inOrder(failed, ["run `db:migrate` again. Do the same", "`unexpected EOF on client connection`", "`terminating connection due to idle-in-transaction timeout`", "Wait a minute first", "an object already exists", "stop and find out who uses it", "a session in another database can hold the lock", "`SELECT pid, datname, usename, application_name, backend_start FROM pg_stat_activity WHERE datname IS NOT NULL;`"]);
+    expect(changelog).not.toMatch(/no longer fail when a new connection/);
+    expect(changelog).toContain("Tests of the app's pool and of the real programs still need one within 2 s.");
+    for (const text of ["given up after 7 s (`db:migrate`: 60 s)", "higher default isolation level", "ends after SIGTERM or SIGINT", "what `DELETE 0` means"]) expect(changelog).toContain(text);
+    for (const id of ["SEC-checker-ui-p6-1 to p6-3, p6-6 (LOW)", "p6-5, p6-7, p6-8 (INFO)", "JUDGE-checker-ui-p6-9 (LOW)"]) expect(gate("Preconditions for the first public deployment", "G-15"), id).toContain(id);
+  });
+
+  it("JUDGE-checker-ui-p6-9: README and ADR say how the maintenance worker ends", () => {
+    for (const [name, doc] of [["readme", readme], ["adr", adr]] as const) {
+      expect(doc, name).toMatch(/After SIGTERM or SIGINT, the (maintenance )?worker takes no new job, finishes a running sweep and ends[^.]*, also if PostgreSQL or Redis does not answer/);
+      expect(doc, name).toMatch(/at the latest after about 35 s/);
+    }
+    expect(oneLine(read(".env.example")).replace(/ # /g, " ")).toContain("a member of qr_maintenance and inherits its rights");
+  });
+
+  it("SEC-checker-ui-p7-1 to p7-5, JUDGE-checker-ui-p7-6: repeated signals, lost locks, long migrations, killed test runs", () => {
+    inOrder(readme, ["wait at least 40 s before it kills the worker", "Several signals within 2 s count as one", "a second Ctrl-C, ends the worker at once, without finishing the sweep", "`npm run worker:tls` ends in the same way", "if Redis does not answer, or has never answered, it may not end by itself: send the second signal"]);
+    // Reproduced with a silent and with a stopped Redis: idle, it can end by itself; during a check, it does not.
+    for (const [name, doc] of [["adr 0002", oneLine(read("docs/adr/0002-tls-checker.md"))], ["changelog", changelog]] as const) expect(doc, name).toMatch(/may wait without a limit/);
+    expect(readme).toContain("one migration file needed more than 60 s in total: then split it");
+    // Reproduced on 17.11: beyond twice the limit, the client has gone, and the server logs an unexpected EOF in every run.
+    expect(readme).toContain("If `unexpected EOF` comes back in every run, a migration file may need more than 120 s: split it.");
+    expect(readme).toContain("(if a run is killed, they stay: drop them if nothing else uses them)");
+    inOrder(adr, ["locks until 30 s after its last statement", "a transaction must never wait 30 s for something else", "Several signals within 2 s count as one", "After 2 s, another signal ends the worker at once", "if npm itself is stalled for more than 2 s", "start `node --import tsx`, not the `tsx` command"]);
+    expect(changelog).toMatch(/Several signals within 2 s count as one; after that, another signal ends the worker at once/);
+    expect(changelog).toMatch(/frees its locks after 30 s/);
+    // The `tsx` command kills its program with SIGKILL if a signal is not confirmed within about 60 ms.
+    const { scripts } = JSON.parse(read("apps/web/package.json")) as { scripts: Record<string, string> };
+    for (const name of ["worker:tls", "worker:maintenance"]) expect(scripts[name], name).toMatch(/^node --import tsx src\//);
+    for (const id of ["SEC-checker-ui-p7-1, p7-2, JUDGE-checker-ui-p7-6, p7-8 (LOW)", "SEC-checker-ui-p7-3 to p7-5 and JUDGE-checker-ui-p7-7 (INFO)"]) expect(gate("Preconditions for the first public deployment", "G-15"), id).toContain(id);
+  });
+
+  it("SEC-checker-ui-p8-1 to p8-6: a signal during the start, the runbooks' directory, key, psql settings and copies, and the limit of 30 s", () => {
+    // Reproduced with the npm commands: 130 or 143 before the first contact with Redis, or while worker:tls is still loading. Once loaded,
+    // worker:tls does not end after one signal if Redis has never answered.
+    inOrder(readme, ["ends with exit code 0, also if PostgreSQL or Redis does not answer", "One exception: until the worker has reached Redis for the first time, a signal ends it at once, in a shell with exit code 130 (Ctrl-C) or 143 (SIGTERM)", "But if Redis does not answer, or has never answered, it may not end by itself: send the second signal", "A signal while its program is still loading, right after the start, ends it at once, with the same exit codes as above", "Start every `psql` in this README with the option `-X`", "**Database upgraded from PostgreSQL 14"]);
+    expect(oneLine(read("docs/adr/0002-tls-checker.md"))).toContain("A signal while the program is still loading ends it at once, with the signal's default effect.");
+    expect(adr).toContain("A signal before the first contact with Redis ends the worker at once, with the signal's default effect.");
+    const before = part("### Before a runbook", "### Runbook: Art. 17");
+    inOrder(before, ["of the web app that uses this database, without quotes", "A wrong key of 32 or more characters gives no error", "need the old key: repeat the runbook from step 1 with it, even if the new key has deleted a row", "Start `psql -X` in the directory from step 1", "delete the directory that step 1 printed with", "delete copies that your editor keeps elsewhere"]);
+    expect(part("### Runbook: Art. 17", "Then delete the 24 h Redis")).toContain("Check the command, the value, for an address also `EMAIL_HMAC_KEY`, the database and the login before you record success");
+    // Reproduced: worker killed twice during the scheduled sweep; the third one ran it. BullMQ gives up only jobs that are not from a schedule.
+    expect(adr).toContain("BullMQ gives that job to a running worker again, normally within about a minute, also after repeated losses");
+    // A request that is confirmed after 24 h is kept for 7 more days.
+    expect(adr).toContain("orphans the `recipient_key` of rows younger than 8 days");
+    expect(adr).toContain("replaces a limit of the login or the database, even a stricter one");
+    const mail = gate("Preconditions for enabling MAIL_TRANSPORT", "G-8");
+    inOrder(mail, ["The transport has a hard timeout", "A setting on the role `qr_web` has no effect", "the hard timeout must be well below 30 s"]);
+    expect(gate("Preconditions for the first public deployment", "G-15")).toContain("SEC-checker-ui-p8-1 (INFO), p8-2 to p8-4 (LOW), p8-5 to p8-7 (INFO)");
+  });
+
+  it("SEC-checker-ui-p10-1: after a mistake or an interruption, and for the next value, the runbooks start again without the old files", () => {
+    // Reproduced in bash 3.2 and zsh: with an old key.txt, `ok` is `t` and `DELETE 1` can be the row of another person, also if request.txt is right.
+    const before = part("### Before a runbook", "### Runbook: Art. 17");
+    inOrder(before, ["one value at a time", "For the next value, and after a mistake or an interruption, also if you notice it only after a `DELETE`, leave `psql`, delete the directory as in step 5 and start again at step 1", "Do not correct or reuse the old files: an old `key.txt` gives no error, and the runbook can then delete the rows of another person, or none", "1. In a terminal", "without a dot at the end", "connected to the database of the web app that the request is about"]);
+    expect(before).not.toMatch(/repeat this step|correct the file/);
+    // SEC-checker-ui-p11-2, reproduced: after `request.txt` in step 4 and a new start, the address is in the server's log. So is all other text of the file.
+    inOrder(before, ["5. When you have finished", "The database server's log can hold everything that step 4 read from a file, also by mistake: for example a host, a computed key or, from `request.txt`, an address."]);
+    expect(before).not.toContain("does not get to `psql`");
+    const runbooks = [part("### Runbook: Art. 17", "Then delete the 24 h Redis"), part("### Runbook: domain-owner takedown", "then answers 404 at once")];
+    for (const runbook of runbooks) {
+      inOrder(runbook, ["This deletes only this exact host", "`DELETE 0` means", "before you record success. If one of them was wrong, start again at step 1"]);
+      expect(runbook).not.toContain("everything about a domain");
+    }
+    inOrder(runbooks[0]!, ["If the value is the domain itself, this shows them", "SELECT DISTINCT host FROM public.check_snapshots WHERE host LIKE '%.' || :'value';", "DELETE FROM public.report_requests WHERE recipient_key = :'value';", "`DELETE 0` means"]);
+    // SEC-checker-ui-p11-8
+    inOrder(runbooks[1]!, ["do the same for every other host of it; the runbook above shows how to find them", "Check the value, the database and the login before you record success"]);
+  });
+
+  it("G-15 is closed by its verdict, no document calls it pending, and its open items are named next to the launches they block", () => {
+    const row = gate("Preconditions for the first public deployment", "G-15");
+    expect(row).toMatch(/All these parts are closed; the last verdict is `\.reviews\/checker-ui\/g-15\/verdict-pass7\.md`\. \*\*Closed\.\*\* \|$/);
+    expect(adr).toMatch(/gate G-15 \(closed, `\.reviews\/checker-ui\/g-15\/verdict-pass7\.md`\)/);
+    expect(changelog).toContain("### Security (checker-ui, gate G-15) ");
+    const plan = oneLine(read("docs/plans/checker-ui.md"));
+    const section = plan.slice(plan.indexOf("## Plan change requests (builder, gate G-15)"));
+    expect(section.match(/G-15 is closed by `\.reviews\/checker-ui\/g-15\/verdict-pass7\.md`/g)).toHaveLength(7);
+    for (const text of [adr, oneLine(read("docs/adr/0002-tls-checker.md")), changelog, section]) expect(text).not.toMatch(/pending review/);
+    expect(read("docs/decisions/tls-checker.md")).not.toContain("pending checker-ui review");
+    expect(oneLine(read("docs/blockers/checker-ui.md"))).toContain("Status: **closed**");
+    // SEC-checker-ui-p11-1, p11-3 to p11-6, p12-1, p6-4 and the silent Redis connection
+    for (const n of ["6", "7", "8", "9"]) {
+      const text = rawAdr.split(/^### /m).find((s) => s.startsWith(`${n}. `)) ?? "";
+      expect(oneLine(text), n).toContain('Also required: the items with this or an earlier deadline in `docs/decisions/checker-ui.md`, "Open items after G-15".');
+    }
+    expect(adr.match(/"Open items after G-15"/g)).toHaveLength(4);
+    expect(read("docs/decisions/checker-ui.md")).toContain("### Open items after G-15\n");
+  });
+
+  it("SEC-checker-ui-g14-5: the documents describe the qualified queries, and the runbooks use them too", () => {
+    for (const [name, doc] of [["readme", readme], ["adr", adr], ["changelog", changelog]] as const) {
+      expect(doc, name).toMatch(/name every table with `public` and every operator and function with `pg_catalog`/);
+      expect(doc, name).not.toMatch(/use table names without `public`/);
+      // Reproduced on 17.11: DELETE granted by hand, no membership: `ok`, 0 rows, the expired row stays.
+      expect(doc, name).toMatch(/login that is not a member of `qr_maintenance`[^.]*0 rows/);
+    }
+    expect(readme).not.toMatch(/DELETE FROM (check_snapshots|share_links|report_requests)/);
+    expect(readme.match(/DELETE FROM public\.(check_snapshots|report_requests)/g)).toHaveLength(3);
+  });
+
   it("G-14: the plan does not call a closed pass pending", () => {
     const plan = oneLine(read("docs/plans/checker-ui.md"));
-    const section = plan.slice(plan.indexOf("## Plan change requests (builder, gate G-14)"));
+    const section = plan.slice(plan.indexOf("## Plan change requests (builder, gate G-14)"), plan.indexOf("## Plan change requests (builder, gate G-15)"));
     expect(section).not.toMatch(/pending review/);
     for (const verdict of ["verdict.md", "verdict-pass2.md", "verdict-pass3.md", "verdict-pass4.md"]) {
       expect(section, verdict).toContain(`closed by \`.reviews/checker-ui/g-14/${verdict}\``);
@@ -441,10 +578,9 @@ describe("G-14: the documents describe migrate() and the role guard as they are 
     expect(adr).toMatch(/`ALTER ROLE \.\.\. SET role`[^.]*refused/);
   });
 
-  it("SEC-checker-ui-g14-3 / g14-5 / g14-6: README, ADR and CHANGELOG name the limits that remain", () => {
+  it("SEC-checker-ui-g14-3 / g14-6: README, ADR and CHANGELOG name the limits that remain", () => {
     for (const [name, doc] of [["readme", readme], ["adr", adr], ["changelog", changelog]] as const) {
       expect(doc, name).toMatch(/INSERT or UPDATE on `schema_migrations`[^.]*not refused/);
-      expect(doc, name).toMatch(/without `public`[^.]*G-15/);
       expect(doc, name).toMatch(/owner of schema `public`[^.]*swap[^.]*G-13/);
     }
   });

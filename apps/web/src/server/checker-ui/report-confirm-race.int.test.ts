@@ -4,8 +4,7 @@ import { PgReportRequestStore } from "@/server/checker-ui/report-request";
 import { PgSnapshotStore } from "@/server/checker-ui/snapshot-store";
 import { loadFixture } from "@/server/checker-ui/store-contract";
 import { hashToken, newConfirmToken } from "@/server/checker-ui/tokens";
-import { createDb } from "@/server/db/pool";
-import { createTestDb, type TestDb } from "@/server/db/testing";
+import { createTestDb, testPool, type TestDb } from "@/server/db/testing";
 
 /**
  * Round 2 (test-engineer), moved from tests/adversarial/round-2 in round 3: concurrent first
@@ -41,7 +40,7 @@ describe("concurrent first confirmations (round-2 TE)", () => {
     const store = new PgReportRequestStore(t.db);
     const token = newConfirmToken();
     await store.create(newRequest(token), T0, async () => {});
-    const db = createDb(t.url, { max: 8 });
+    const db = testPool(t.url, { max: 8 });
     try {
       const s2 = new PgReportRequestStore(db);
       const out = await Promise.all(Array.from({ length: 8 }, () => s2.confirm(hashToken(token), new Date(T0.getTime() + H))));

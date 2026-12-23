@@ -29,6 +29,10 @@ export default defineConfig({
         "src/server/report-pdf/testing.ts",
         "src/server/db/migrate-main.ts",
         "src/server/db/testing.ts",
+        // Test helpers that only `npm run test:int` runs; int-roles.test.ts checks that no product file imports them.
+        "src/server/db/int-global-setup.ts",
+        "src/server/db/migrate-run.ts",
+        "src/server/worker-run.ts",
         "src/server/retention/main.ts",
         // SQL stores, the migration runner and the pool: covered by `npm run test:int`
         // (vitest.int.config.ts, real Postgres, same 90% threshold).

@@ -19,17 +19,24 @@ function main() {
     setExitCode(1);
     return;
   }
-  const store = new TlsCheckStore(redisKv(redisClient(env.REDIS_URL)));
+  const storeRedis = redisClient(env.REDIS_URL);
+  const workerRedis = redisClient(env.REDIS_URL, { forWorker: true });
+  const store = new TlsCheckStore(redisKv(storeRedis));
   const callWorker = workerClient({ url: env.TLS_WORKER_URL, token: env.TLS_WORKER_TOKEN });
   const worker = new Worker(
     QUEUE_NAME,
     (job) => processTlsCheck(job.data, { store, callWorker, now: () => new Date(), log: jsonLog }),
-    { connection: redisClient(env.REDIS_URL, { forWorker: true }), concurrency: CONSUMER_CONCURRENCY },
+    { connection: workerRedis, concurrency: CONSUMER_CONCURRENCY },
   );
   worker.on("error", () => jsonLog("tls_check_consumer_error", { outcome: "redis_error" }));
   worker.on("ready", () => jsonLog("tls-check consumer ready", { concurrency: CONSUMER_CONCURRENCY }));
   onShutdownSignal(async () => {
+    // Takes no new check and waits for running ones (at most 12 s each, WORKER_TIMEOUT_MS). If Redis does not answer, close() can
+    // wait without a limit; then another signal after 2 s ends the program (lib/runtime.ts).
     await worker.close();
+    // BullMQ does not close connections that it was given; open ones keep the program alive.
+    storeRedis.disconnect();
+    workerRedis.disconnect();
     setExitCode(0);
   });
 }

@@ -9,10 +9,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
     "e2e": "playwright test",
-    "worker:tls": "tsx --tsconfig tsconfig.json src/server/tls-check/main.ts",
+    "worker:tls": "node --import tsx src/server/tls-check/main.ts",
     "test:int": "vitest run --config vitest.int.config.ts --coverage",
     "db:migrate": "tsx --tsconfig tsconfig.json src/server/db/migrate-main.ts",
-    "worker:maintenance": "tsx --tsconfig tsconfig.json src/server/retention/main.ts"
+    "worker:maintenance": "node --import tsx src/server/retention/main.ts"
   },
   "dependencies": {
     "bullmq": "6.7.14",

@@ -298,3 +298,90 @@ digest, migrate before e2e), `playwright.config.ts`, `README.md` (Art. 17 runboo
     Two corrections to the judge's wording, from runs on 17.11: `NOLOGIN` does not end a session that is already open, and such a session could
     still delete all rows, so the README also ends the open sessions; and `db:migrate` does check a planted `schema_migrations`, so step 4 of
     the PostgreSQL 14 upgrade says "Apart from `schema_migrations`".
+
+## Plan change requests (builder, gate G-15)
+
+24. **G-15 (from `docs/decisions/checker-ui.md`; implemented; G-15 is closed by
+    `.reviews/checker-ui/g-15/verdict-pass7.md`).** Points that differ from the gate text or from the verdicts:
+    - g14-5: the gate asks for table names with `public`. On 17.11 that was not enough: with a `search_path` that names another schema before
+      `pg_catalog`, a planted operator `<` still made the sweep delete nothing. So operators and `count` are qualified too.
+    - p3-6: the gate names only the `error` event. Two cases were found with it and are fixed: a client whose ROLLBACK failed went to the next
+      caller, and a COMMIT that PostgreSQL answered with ROLLBACK counted as success.
+    - p5-4: the verdict suspected a server that accepts connections late. Measured: the lookup of the name `localhost` sometimes takes 5 s on the
+      development Mac, also without Node.js and PostgreSQL, and gives the same error. Whether it was the cause of that one run cannot be proven. The test pools
+      wait longer, as the verdict proposed, and the lookup is done once.
+    - README, "`db:migrate` fails": one more sentence for a terminated connection, so that nobody replaces the database for it.
+    - Not changed, for the judge: the sweep does not notice a login that is not a member of `qr_maintenance` (README, "Known limits").
+25. **G-15 pass 2 (from `.reviews/checker-ui/g-15/verdict.md` section 3; implemented; G-15 is closed by
+    `.reviews/checker-ui/g-15/verdict-pass7.md`).** Limits for an answer (p6-1), READ COMMITTED (p6-2),
+    the runbooks and other text (p6-3, p6-5, p6-7, p6-8), roles for the whole test run (p6-6), the end of the worker (p6-9). Differences from the verdict's patch,
+    each because running it gave another result:
+    - p6-1: `end()` of the pool lets go of connections that the server has not closed. With the patch alone, `db:migrate` logged `ok` but did not end if the
+      network went silent after COMMIT, and the worker did not end after SIGTERM with a silent idle connection.
+    - p6-9: the worker waits at most 5 s for Redis after the last sweep. With the patch alone, it did not end if Redis stopped during a sweep.
+    - p6-1, worker: it logs `failed` itself. The BullMQ event that logged it comes only after Redis has recorded the failure. A sweep that failed while
+      Redis was silent too left no line.
+    - p6-1, worker: a Redis connection that owes an answer for 30 s is replaced (`socketTimeoutMs` in `tls-check/deps.ts`, used only by this worker). Without it,
+      the worker did not sweep again after a silent Redis connection, and logged nothing.
+    - ADR: a single query runs at the default isolation level, not "every transaction"; and after a late answer the client is kept, not closed.
+    - Runbooks: `psql` rejects the statements with `$1` as written, so the text says to put the value there.
+    - README, "`db:migrate` fails": a lost connection appears in the server log as `unexpected EOF on client connection`, which could be taken for an error that nobody
+      can explain; and the lost session can keep its locks, so the next run fails until it is ended.
+    - p6-6: the global setup keeps the message for a missing `DATABASE_URL`.
+    - For the judge, not changed: the server keeps a lost transaction and its locks until it notices the loss (on Linux by default after two hours).
+      `idle_in_transaction_session_timeout` would limit this, but it is a new startup parameter, which a pooler may refuse. The web app's
+      Redis connections give up a command after 2 s, but a silent one is not replaced; `worker:tls` has no limit for a silent Redis connection.
+26. **G-15 pass 3 (from `.reviews/checker-ui/g-15/verdict-pass2.md` section 3; implemented; G-15 is closed by
+    `.reviews/checker-ui/g-15/verdict-pass7.md`).** Both workers start with `node --import tsx` and end after repeated
+    and group signals (p7-1, p7-8); the runbooks read the value from a file (p7-2); every transaction has a limit of 30 s for idle time (p7-6); a longer silence in one
+    test (p7-7); README text (p7-3 to p7-5); the test helpers are left out of the unit coverage. Differences from the verdict's patch, each because running it gave another result:
+    - p7-2, key of an email address: the command gave a key, and `ok` was `t`, for an empty file, two addresses, a display name, invalid UTF-8 and a missing
+      `EMAIL_HMAC_KEY`. The operator would have recorded an erasure that deleted nothing. Now it checks the address with `EmailSchema`, as the app does, and
+      the length of the key, and stops with an error. A unit test runs the command as it stands in the README.
+    - p7-2, personal data: the text now says where to save the file (a new directory that only the operator can read), how to give `EMAIL_HMAC_KEY`
+      without the shell history, and to delete the directory. The editor must have its own window: in `vim`, a pasted control character ran a command.
+    - p7-1: "if Redis does not answer, `worker:tls` does not end by itself" was not always true: idle, it ended in some cases. The text says "may".
+    - p7-4: a migration file that needs more than 120 s does leave a line, `unexpected EOF on client connection`, and "run it again" would never end. The README says so.
+    - Tests: also signals while idle, before the first contact with Redis, and to a worker that is paused after the first signal; a transaction that waits 25 s
+      and one that waits 31 s; a migration file that runs for 36 s. The helper signals only a group that still exists.
+    - Not changed, for the judge: if npm itself is stalled for more than 2 s, the signal that it passes on late counts as the second one and ends a running sweep.
+27. **G-15 pass 4 (from `.reviews/checker-ui/g-15/verdict-pass3.md` section 3; implemented; G-15 is closed by
+    `.reviews/checker-ui/g-15/verdict-pass7.md`).** Text and tests only, no product code: what a signal
+    does while a worker starts (p8-1), the directory, the key, `psql -X` and the editor's copies in the runbooks (p8-2 to p8-4, p8-6), the stricter limit of
+    a login (p8-5), gate G-8 (p8-8), the import check (p8-7). Differences from the verdict's patch, each because running it gave another result:
+    - p8-1, `worker:tls`: "a signal while it is still starting ends it at once" was false if Redis has not answered since the start: the worker went on after one
+      signal. Only while the program is still loading does one signal end it. README and ADR 0002 say so. Two new tests run the real npm command for both cases;
+      the test helper `worker-run.ts` can now tell that the worker's process exists.
+    - p8-2, step 1: a `mktemp` that fails without a message prints nothing at all, so the text says "an error or no directory".
+    - p8-2, step 5: without quotes, `rm -r` on a name with a space names another directory. The name is quoted now, and it is the one "that step 1 printed".
+    - p8-3: "a wrong key gives no error" was false for a key under 32 characters. And after a change of the key, the new key shows `DELETE 1` while a request
+      stored under the old key stays: the text says to repeat the runbook with the old key even then.
+    - ADR 0003 §4, not in the verdict: after a change of `EMAIL_HMAC_KEY`, rows younger than 8 days are orphaned, not 7 (24 h to confirm plus 7 days).
+    - ADR 0003 §1, not in the verdict: "after a second loss BullMQ gives the job up, and the worker logs `failed`" was false for the scheduled sweep. BullMQ never
+      gives up a job that belongs to a schedule: with the worker killed twice, the third one ran it and logged `ok`. The ADR and one comment in
+      `retention/main.ts` say so now (a comment only; the program is unchanged).
+28. **G-15 pass 5 (from `.reviews/checker-ui/g-15/verdict-pass4.md` section 3; implemented; G-15 is closed by
+    `.reviews/checker-ui/g-15/verdict-pass7.md`).** The user allowed this pass on 2026-12-23, only for
+    p9-1. README "Before a runbook" and its tests only, no product code: quotes around both paths of the key command, and what an error of it means.
+    Differences from the verdict's patch, each because running it gave another result:
+    - Step 2: the patch said "the file is missing", directly after "do not use `key.txt`". With a mistyped directory, the shell's error names `key.txt`, so "the file"
+      could be read as that one. The text now names `request.txt`, and the mistyped directory as a cause of its own.
+    - Step 5, not in the verdict: "close the terminal, which still has `EMAIL_HMAC_KEY`" was false for a host, because step 2 is then left out and the variable
+      is not set. It now says "which after step 2 still has".
+29. **G-15 pass 6 (from `.reviews/checker-ui/g-15/verdict-pass5.md` section 3; implemented; G-15 is closed by
+    `.reviews/checker-ui/g-15/verdict-pass7.md`).** The user allowed this pass on 2026-12-23, only for
+    p10-1, with the test change p10-3. README "Before a runbook", both runbooks and `dod-docs.test.ts` only, no product code. Differences from the verdict's
+    patch, each because running the text gave a wrong record or a wrong deletion:
+    - Recovery: the patch said to correct `request.txt` and repeat steps 2 to 4. If the address was corrected before step 4, the new check of `request.txt`
+      passed, `key.txt` was still the old one, and the row of another person was deleted. The same after a correction that was not saved. Now there is one rule
+      for every mistake, every interruption and the next value: delete the directory and start again at step 1, so that no old `key.txt` is left.
+    - `DELETE 0`: the text did not say what to do after a wrong key, value, database or login was found. It does now, and it names the wrong command as a cause.
+    - Step 3 did not say which database; in a copy with the same host, `DELETE 1` is shown too.
+    - "Everything about a domain" was false: the command deletes one exact host, and `www.` stays. The text says so and has a query for the other hosts.
+    - Step 1: a host with a dot at the end passes the check and matches no row.
+30. **G-15 pass 7 (from `.reviews/checker-ui/g-15/verdict-pass6.md` section 3; implemented; G-15 is closed by
+    `.reviews/checker-ui/g-15/verdict-pass7.md`).** The user allowed this pass on 2026-12-23, only for
+    p11-2, with the test change p11-8. README "Before a runbook" step 5 and `dod-docs.test.ts` only, no product code. Difference from the verdict's patch,
+    because running it gave another result:
+    - The patch ended with a complete list: a host, a computed key or an address. If the whole message is saved in `request.txt`, the server's log can also hold
+      the other text of it, such as a name. The list now begins with "for example".

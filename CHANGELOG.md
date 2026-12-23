@@ -27,6 +27,29 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   `report-gate`; CI gets a Postgres 17 service pinned by digest.
 - ADR 0003.
 
+### Security (checker-ui, gate G-15)
+- The queries of the stores and of the retention sweep name every table with `public` and every operator and function with `pg_catalog`; the startup
+  role guard pins its `search_path` instead. Before, another login with CREATE on the database could create look-alike tables: the app stored its rows
+  there, and the sweep logged `ok` while expired rows stayed.
+- If the server ends a connection during a transaction, `db:migrate` logs `failed` and exits 1 instead of stopping with an unhandled error. The
+  web app answers 503 as before, without an uncaught exception. A connection whose ROLLBACK failed no longer goes to the next caller.
+- `failed` does not always mean that nothing was applied: if the connection ends during the final COMMIT, or no answer to it arrives, everything may
+  be applied. Run `db:migrate` again.
+- README: when not to change the migration owner, how to end the old login's sessions completely, and what to do about a lock that does not
+  end. The SQL of the erasure and takedown runbooks names the tables with `public`.
+- Limit: with a login that is not a member of `qr_maintenance`, or does not inherit its rights, but was given DELETE by hand, the sweep logs
+  `ok` with 0 rows.
+- A database query without an answer is given up after 7 s (`db:migrate`: 60 s), so a database connection that dies silently no longer blocks the web
+  app, the sweep or `db:migrate` without limit. The maintenance worker also replaces a Redis connection that is silent for 30 s.
+- The limit of 3 share links also holds if the database has a higher default isolation level.
+- `worker:maintenance` ends after SIGTERM or SIGINT, after a running sweep, also if PostgreSQL or Redis does not answer. `worker:tls` ends too, after its
+  running checks, but may wait without a limit if Redis does not answer. Several signals within 2 s count as one; after that, another signal ends the
+  worker at once.
+- If a connection is lost during a transaction, the server ends the session and frees its locks after 30 s, instead of after up to two hours.
+- The erasure and takedown runbooks pin `search_path`, read the value from a file, so that it cannot run as SQL or as a command, and say which login
+  they need and what `DELETE 0` means.
+- The integration tests' own pools wait 20 s for a new connection. Tests of the app's pool and of the real programs still need one within 2 s.
+
 ### Security (checker-ui, gate G-14)
 - `npm run db:migrate` no longer runs a lock function, a `schema_migrations` relation, a trigger on it or a schema that another login
   planted: it pins `search_path`, qualifies the advisory-lock call, and checks `public.schema_migrations` before and after locking it. If the
@@ -37,7 +60,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   that an object already exists. The README has these steps, and those for changing the migration owner.
 - Limits: other objects planted in `public` are not checked, and the owner of schema `public` (by default the database owner) can still swap
   the schema while `db:migrate` runs, and so run code as the migration owner (gate G-13). INSERT or UPDATE on `schema_migrations` is not
-  refused by the role guard yet (gate G-13). The app and the retention sweep use table names without `public` (new gate G-15).
+  refused by the role guard yet (gate G-13).
 - The startup role guard also refuses CREATE on the database (`database_create`), judges the table privileges and CREATE rights of
   `qr_web` for a NOINHERIT login too, and pins `search_path`, so leftover objects or the login's own setting cannot blind it.
 
